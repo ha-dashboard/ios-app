@@ -178,7 +178,11 @@ while IFS= read -r line; do
 done < "$LOG_FILE"
 
 echo ""
-if [[ $RESULT -eq 0 ]]; then
+if [[ $RESULT -eq 0 && $PASS_COUNT -eq 0 ]]; then
+    # xcodebuild exits 0 when a filter matches nothing; that is not a pass.
+    echo "❌ NO TESTS RAN — check the -only-testing/-skip-testing arguments"
+    RESULT=1
+elif [[ $RESULT -eq 0 ]]; then
     echo "✅ TEST SUCCEEDED — $PASS_COUNT passed, $FAIL_COUNT failed"
 else
     echo "❌ TEST FAILED — $PASS_COUNT passed, $FAIL_COUNT failed"
