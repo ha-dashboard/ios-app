@@ -134,6 +134,9 @@ static NSString *const kEnabledKey = @"HADeviceIntegration_enabled";
 #pragma mark - Notifications
 
 - (void)connectionDidConnect:(NSNotification *)note {
+    // An explicit disconnect (clearing the cache, changing the server) posts
+    // no notification, so the handler may still hold the old connection's id.
+    [self.commandHandler forgetSubscription];
     if (self.enabled) [self ensureRegistrationThenStart];
 }
 

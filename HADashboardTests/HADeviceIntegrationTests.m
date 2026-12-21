@@ -10,6 +10,8 @@
 #import "HAAppDelegate.h"
 #import "HAProximityWakeController.h"
 #import "HASettingsViewController.h"
+#import "HARecordingWebSocketClient.h"
+#import "HAConnectionManager+TestAccess.h"
 #import <objc/runtime.h>
 
 #pragma mark - HADeviceRegistration Tests
@@ -1088,6 +1090,80 @@ static CGFloat sFakeBrightness;
                                                       userInfo:@{@"title": @"Test", @"message": @"Body"}];
 
     [p stop];
+}
+
+@end
+
+#pragma mark - Remote commands across connections
+
+@interface HADeviceRegistration (WebhookTestAccess)
+@property (nonatomic, copy) NSString *webhookId;
+@end
+
+@interface HADeviceIntegrationManager (RemoteCommandTestAccess)
+@property (nonatomic, assign) BOOL running;
+@property (nonatomic, strong) HARemoteCommandHandler *commandHandler;
+- (void)stop;
+@end
+
+@interface HARemoteCommandReconnectTests : XCTestCase
+@property (nonatomic, strong) HADeviceIntegrationManager *integration;
+@property (nonatomic, strong) HARecordingWebSocketClient *client;
+@property (nonatomic, copy) NSString *savedWebhookId;
+@end
+
+@implementation HARemoteCommandReconnectTests
+
+- (void)setUp {
+    [super setUp];
+    self.savedWebhookId = [HADeviceRegistration sharedManager].webhookId;
+    [HADeviceRegistration sharedManager].webhookId = @"test-webhook";
+    self.integration = [[HADeviceIntegrationManager alloc] init];
+    // Not through the setter, which would store the setting.
+    [self.integration setValue:@YES forKey:@"_enabled"];
+}
+
+- (void)tearDown {
+    [self.integration stop];
+    self.integration = nil;
+    [[HAConnectionManager sharedManager] disconnect];
+    [HADeviceRegistration sharedManager].webhookId = self.savedWebhookId;
+    [super tearDown];
+}
+
+- (void)connect {
+    HAConnectionManager *manager = [HAConnectionManager sharedManager];
+    self.client = [[HARecordingWebSocketClient alloc] init];
+    manager.wsClient = self.client;
+    [manager webSocketClientDidAuthenticate:(id)self.client];
+    NSUInteger index = [[self.client.commands valueForKey:@"type"] indexOfObject:@"mobile_app/push_notification_channel"];
+    if (index == NSNotFound) return;
+    [manager webSocketClient:(id)self.client didReceiveMessage:@{
+        @"type": @"result", @"id": @(index + 1), @"success": @YES, @"result": [NSNull null]}];
+}
+
+- (NSUInteger)countOfType:(NSString *)type {
+    return [[self.client.commands valueForKey:@"type"] filteredArrayUsingPredicate:
+        [NSPredicate predicateWithFormat:@"SELF == %@", type]].count;
+}
+
+- (void)testCommandsResumeAfterADroppedConnection {
+    [self connect];
+    XCTAssertEqual([self countOfType:@"mobile_app/push_notification_channel"], 1u);
+
+    [[HAConnectionManager sharedManager] webSocketClient:(id)self.client didDisconnectWithError:nil];
+    [[HAConnectionManager sharedManager] cancelReconnect];
+    [self connect];
+    XCTAssertEqual([self countOfType:@"mobile_app/push_notification_channel"], 1u);
+}
+
+/// Clearing the cache or changing the server disconnects without a notification.
+- (void)testCommandsResumeAfterAnExplicitDisconnect {
+    [self connect];
+    [[HAConnectionManager sharedManager] disconnect];
+    [self connect];
+    XCTAssertEqual([self countOfType:@"mobile_app/push_notification_channel"], 1u);
+    XCTAssertEqual([self countOfType:@"unsubscribe_events"], 0u, @"the old id may belong to something else now");
 }
 
 @end
