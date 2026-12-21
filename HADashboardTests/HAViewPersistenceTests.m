@@ -4,6 +4,8 @@
 #import "HAAuthManager.h"
 #import "HALovelaceParser.h"
 #import "HAEntity.h"
+#import "HACacheManager.h"
+#import "HARemoteCommandHandler.h"
 
 // -----------------------------------------------------------------------
 // Expose private properties/methods for testing.
@@ -21,10 +23,16 @@
 - (void)showLoading:(BOOL)loading message:(NSString *)message;
 - (void)connectionManager:(HAConnectionManager *)manager didReceiveLovelaceDashboard:(HALovelaceDashboard *)dashboard;
 - (void)saveSelectedViewSelection;
+- (void)actionNavigateRequested:(NSNotification *)note;
+@end
+
+@interface HARemoteCommandHandler (ViewPersistenceTestAccess)
+- (void)handleSwitchDashboard:(NSDictionary *)data;
 @end
 
 @interface HAConnectionManager (ViewPersistenceTestAccess)
 @property (nonatomic, strong) NSMutableDictionary<NSString *, HAEntity *> *entityStore;
+@property (nonatomic, strong) HALovelaceDashboard *lovelaceDashboard;
 @end
 
 // -----------------------------------------------------------------------
@@ -72,7 +80,7 @@
 
 #pragma mark - Helpers
 
-- (HALovelaceDashboard *)dashboardWithViewPaths:(NSArray<NSString *> *)paths {
+- (NSDictionary *)configWithViewPaths:(NSArray<NSString *> *)paths {
     NSMutableArray *views = [NSMutableArray array];
     for (NSString *path in paths) {
         [views addObject:@{
@@ -84,8 +92,11 @@
             }]
         }];
     }
-    NSDictionary *config = @{@"views": views};
-    return [HALovelaceParser parseDashboardFromDictionary:config];
+    return @{@"views": views};
+}
+
+- (HALovelaceDashboard *)dashboardWithViewPaths:(NSArray<NSString *> *)paths {
+    return [HALovelaceParser parseDashboardFromDictionary:[self configWithViewPaths:paths]];
 }
 
 - (void)populateOneEntity {
@@ -238,6 +249,105 @@
 
     HALovelaceView *restoredView = reordered.views[self.dashVC.selectedViewIndex];
     XCTAssertEqualObjects(restoredView.path, @"security");
+}
+
+#pragma mark - Cached cold launch
+
+/// Runs the real launch sequence (viewWillAppear loads the disk cache, then the
+/// live config arrives) with `savedPath` stored as the last-selected view.
+- (void)launchWithCachedPaths:(NSArray<NSString *> *)cachedPaths
+                    livePaths:(NSArray<NSString *> *)livePaths
+                    savedPath:(NSString *)savedPath
+                        kiosk:(BOOL)kiosk
+                       verify:(void (^)(NSUInteger cachedIndex, NSUInteger liveIndex))verify {
+    HAAuthManager *auth = [HAAuthManager sharedManager];
+    HAConnectionManager *conn = [HAConnectionManager sharedManager];
+    HACacheManager *cache = [HACacheManager sharedManager];
+    NSString *serverURL = @"http://127.0.0.1:1"; // nothing listens here
+    [auth saveServerURL:serverURL token:@"test"];
+    [auth saveSelectedDashboardPath:nil];
+    [auth setKioskMode:kiosk];
+    cache.serverURL = serverURL;
+    [cache clearAllCaches];
+    XCTAssertTrue([cache writeJSONSync:[self configWithViewPaths:cachedPaths]
+                                toFile:@"dashboard-config-_default.json"]);
+    [self populateOneEntity];
+    [auth saveLastSelectedView:@{@"path": savedPath} forDashboardPath:nil];
+
+    HADashboardViewController *freshVC = [[HADashboardViewController alloc] init];
+    [freshVC loadViewIfNeeded];
+    [freshVC viewWillAppear:NO];
+    XCTAssertTrue(freshVC.lovelaceLoaded, @"Precondition: the cached dashboard must have been loaded");
+    NSUInteger cachedIndex = freshVC.selectedViewIndex;
+    [freshVC connectionManager:conn didReceiveLovelaceDashboard:[self dashboardWithViewPaths:livePaths]];
+    NSUInteger liveIndex = freshVC.selectedViewIndex;
+
+    [freshVC viewWillDisappear:NO];
+    [conn disconnect];
+    [conn clearEntityStore];
+    [cache clearAllCaches];
+    [auth clearCredentials];
+    verify(cachedIndex, liveIndex);
+}
+
+- (void)testCachedLaunchRestoresSavedView {
+    NSArray *paths = @[@"home", @"climate", @"security"];
+    for (NSNumber *kiosk in @[@NO, @YES]) {
+        [self launchWithCachedPaths:paths livePaths:paths savedPath:@"security" kiosk:kiosk.boolValue
+                             verify:^(NSUInteger cachedIndex, NSUInteger liveIndex) {
+            XCTAssertEqual(cachedIndex, 2, @"The first cached render must show the saved view (kiosk=%@)", kiosk);
+            XCTAssertEqual(liveIndex, 2, @"The live config must keep the saved view (kiosk=%@)", kiosk);
+        }];
+    }
+}
+
+/// Views reordered on the server while the app was closed: the cached index
+/// no longer points at the same view once the live config arrives.
+- (void)testCachedLaunchFollowsViewReorderedOnServer {
+    [self launchWithCachedPaths:@[@"home", @"climate", @"security"]
+                      livePaths:@[@"security", @"home", @"climate"]
+                      savedPath:@"security" kiosk:NO
+                         verify:^(NSUInteger cachedIndex, NSUInteger liveIndex) {
+        XCTAssertEqual(cachedIndex, 2);
+        XCTAssertEqual(liveIndex, 0);
+    }];
+}
+
+- (void)testRemoteDashboardSwitchRestoresThatDashboardsView {
+    [self populateOneEntity];
+    HAAuthManager *auth = [HAAuthManager sharedManager];
+    HAConnectionManager *conn = [HAConnectionManager sharedManager];
+    HALovelaceDashboard *dashboard = [self dashboardWithViewPaths:@[@"home", @"climate", @"security"]];
+    [self.dashVC connectionManager:conn didReceiveLovelaceDashboard:dashboard];
+    self.dashVC.selectedViewIndex = 2;
+    [self.dashVC saveSelectedViewSelection];
+    [auth saveLastSelectedView:@{@"path": @"climate"} forDashboardPath:@"other"];
+
+    [[[HARemoteCommandHandler alloc] init] handleSwitchDashboard:@{@"dashboard": @"other"}];
+    // A selection made before the new config arrives still belongs to the old dashboard.
+    [self.dashVC saveSelectedViewSelection];
+    [self.dashVC connectionManager:conn didReceiveLovelaceDashboard:dashboard];
+
+    XCTAssertEqual(self.dashVC.selectedViewIndex, 1);
+    XCTAssertEqualObjects([auth lastSelectedViewForDashboardPath:nil][@"path"], @"security");
+}
+
+- (void)testNavigateByIndexAcceptsZeroButNotUnknownNames {
+    [self populateOneEntity];
+    HAConnectionManager *conn = [HAConnectionManager sharedManager];
+    HALovelaceDashboard *dashboard = [self dashboardWithViewPaths:@[@"home", @"climate", @"security"]];
+    conn.lovelaceDashboard = dashboard;
+    [self.dashVC connectionManager:conn didReceiveLovelaceDashboard:dashboard];
+    void (^navigate)(NSString *) = ^(NSString *path) {
+        [self.dashVC actionNavigateRequested:[NSNotification notificationWithName:@"test" object:nil
+                                                                         userInfo:@{@"path": path}]];
+    };
+    navigate(@"2");
+    XCTAssertEqual(self.dashVC.selectedViewIndex, 2);
+    navigate(@"no-such-view");
+    XCTAssertEqual(self.dashVC.selectedViewIndex, 2, @"An unknown name must not be read as index 0");
+    navigate(@"0");
+    XCTAssertEqual(self.dashVC.selectedViewIndex, 0);
 }
 
 @end

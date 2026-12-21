@@ -67,6 +67,7 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
 @property (nonatomic, strong) HADashboardConfig *dashboardConfig;
 @property (nonatomic, strong) NSSet<NSString *> *conditionEntityIds; // entity IDs used in visibility conditions
 @property (nonatomic, strong) HALovelaceDashboard *lovelaceDashboard;
+@property (nonatomic, copy) NSString *lovelaceDashboardPath; // path lovelaceDashboard was loaded for (nil = default)
 @property (nonatomic, assign) NSUInteger selectedViewIndex;
 @property (nonatomic, assign) BOOL statesLoaded;
 @property (nonatomic, assign) BOOL lovelaceLoaded;
@@ -287,19 +288,14 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
     // Connect if not already
     HAConnectionManager *conn = [HAConnectionManager sharedManager];
     if (!conn.isConnected) {
-        // Preserve view index across reconnects — save before resetting flags
-        NSUInteger savedViewIndex = self.selectedViewIndex;
         self.statesLoaded = NO;
         self.lovelaceLoaded = NO;
         self.lovelaceFetchDone = NO;
-        self.selectedViewIndex = savedViewIndex;
 
         // Cache-first: load cached data for instant launch before connecting
         if ([conn loadCachedStateIfAvailable] && conn.lovelaceDashboard) {
             self.statesLoaded = YES;
-            self.lovelaceLoaded = YES;
-            self.lovelaceFetchDone = YES;
-            self.lovelaceDashboard = conn.lovelaceDashboard;
+            [self adoptLovelaceDashboard:conn.lovelaceDashboard];
             [[HASunBasedTheme sharedInstance] start];
             [self rebuildDashboard];
             [self showLoading:NO message:nil];
@@ -1801,8 +1797,9 @@ static inline NSString *HANormalizeState(id val) {
     } else {
         viewInfo = @{@"index": @(self.selectedViewIndex)};
     }
-    NSString *dashboardPath = [[HAAuthManager sharedManager] selectedDashboardPath];
-    [[HAAuthManager sharedManager] saveLastSelectedView:viewInfo forDashboardPath:dashboardPath];
+    // Keyed by the dashboard on screen: the selected path may already be a
+    // different dashboard whose config is still in flight.
+    [[HAAuthManager sharedManager] saveLastSelectedView:viewInfo forDashboardPath:self.lovelaceDashboardPath];
 }
 
 // Restores the saved view index for `dashboard` (keyed by `dashboardPath`),
@@ -1830,6 +1827,26 @@ static inline NSString *HANormalizeState(id val) {
         }
     }
     self.selectedViewIndex = 0;
+}
+
+/// Takes a dashboard from the disk cache or the server as the one on screen.
+/// Every user selection is saved, so restoring here each time keeps the view on
+/// a reconnect or config reload, follows it by path if the views were
+/// reordered, and picks up a different dashboard's own view (Issue #9).
+- (void)adoptLovelaceDashboard:(HALovelaceDashboard *)dashboard {
+    self.lovelaceDashboard = dashboard;
+    self.lovelaceDashboardPath = [[HAAuthManager sharedManager] selectedDashboardPath];
+    self.lovelaceLoaded = YES;
+    self.lovelaceFetchDone = YES;
+
+    // -HAViewIndex N — override the initial view index (for test harness capture)
+    NSInteger bootViewIndex = [[NSUserDefaults standardUserDefaults] integerForKey:@"HAViewIndex"];
+    if (bootViewIndex > 0 && (NSUInteger)bootViewIndex < dashboard.views.count) {
+        self.selectedViewIndex = (NSUInteger)bootViewIndex;
+    } else {
+        [self restoreSelectedViewIndexForDashboard:dashboard dashboardPath:self.lovelaceDashboardPath];
+    }
+    [self populateViewPicker];
 }
 
 - (void)populateViewPicker {
@@ -2021,12 +2038,7 @@ static inline NSString *HANormalizeState(id val) {
 - (void)switchToDashboard:(NSString *)urlPath title:(NSString *)title {
     [[HAAuthManager sharedManager] saveSelectedDashboardPath:urlPath];
     [self updateTitleButtonText:title];
-
-    // Force the upcoming didReceiveLovelaceDashboard: delivery to be treated
-    // as a fresh load (not a "refresh" of the same dashboard) so it restores
-    // this other dashboard's own last-selected view instead of keeping the
-    // view index we were just on.
-    self.lovelaceLoaded = NO;
+    self.lovelaceLoaded = NO; // hides the old dashboard's view picker while loading
 
     HAConnectionManager *conn = [HAConnectionManager sharedManager];
     if (conn.isConnected) {
@@ -2520,9 +2532,11 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
         }
     }
 
-    // Try as numeric index
+    // Try as numeric index (digits only: integerValue reads any other text as 0)
+    NSCharacterSet *nonDigits = [[NSCharacterSet characterSetWithCharactersInString:@"0123456789"] invertedSet];
+    BOOL isNumeric = viewPath.length > 0 && [viewPath rangeOfCharacterFromSet:nonDigits].location == NSNotFound;
     NSInteger idx = [viewPath integerValue];
-    if (idx > 0 && (NSUInteger)idx < dashboard.views.count) {
+    if (isNumeric && (NSUInteger)idx < dashboard.views.count) {
         self.selectedViewIndex = (NSUInteger)idx;
         self.viewPicker.selectedSegmentIndex = (NSInteger)idx;
         [self saveSelectedViewSelection];
@@ -3026,27 +3040,7 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
 }
 
 - (void)connectionManager:(HAConnectionManager *)manager didReceiveLovelaceDashboard:(HALovelaceDashboard *)dashboard {
-    // Preserve the user's current view selection when the same dashboard is
-    // re-delivered (e.g. after a websocket reconnect while in Settings).
-    // Only reset to view 0 on the very first load or when the dashboard changes.
-    BOOL wasLoaded = self.lovelaceLoaded;
-    BOOL isRefresh = (wasLoaded && self.selectedViewIndex < dashboard.views.count);
-
-    self.lovelaceDashboard = dashboard;
-    self.lovelaceLoaded = YES;
-    self.lovelaceFetchDone = YES;
-
-    // -HAViewIndex N — override the initial view index (for test harness capture)
-    NSInteger bootViewIndex = [[NSUserDefaults standardUserDefaults] integerForKey:@"HAViewIndex"];
-    if (bootViewIndex > 0 && (NSUInteger)bootViewIndex < dashboard.views.count) {
-        self.selectedViewIndex = (NSUInteger)bootViewIndex;
-    } else if (!isRefresh) {
-        // Fresh load of this dashboard (first launch, or switched to a
-        // different dashboard) — restore its own last-selected view rather
-        // than always landing back on view 0 (Issue #9).
-        NSString *dashboardPath = [[HAAuthManager sharedManager] selectedDashboardPath];
-        [self restoreSelectedViewIndexForDashboard:dashboard dashboardPath:dashboardPath];
-    }
+    [self adoptLovelaceDashboard:dashboard];
 
     HALogI(@"dash", @"Received Lovelace config: %lu views", (unsigned long)dashboard.views.count);
     for (NSUInteger i = 0; i < dashboard.views.count; i++) {
@@ -3054,7 +3048,6 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
         HALogD(@"dash", @"  View %lu: %@ (%lu cards)", (unsigned long)i, view.title, (unsigned long)view.rawCards.count);
     }
 
-    [self populateViewPicker];
     [self rebuildDashboard];
 }
 
