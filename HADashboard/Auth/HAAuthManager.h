@@ -81,6 +81,11 @@ typedef NS_ENUM(NSInteger, HAAuthMode) {
 /// -saveLastSelectedView:forDashboardPath:), or nil if nothing is stored.
 - (NSDictionary<NSString *, id> *)lastSelectedViewForDashboardPath:(NSString *)dashboardPath;
 
+/// Home Assistant user ID of the signed-in account, kept so per-user views are
+/// right from a cached launch. nil until the server has reported it.
+@property (nonatomic, readonly) NSString *currentUserId;
+- (void)saveCurrentUserId:(NSString *)userId;
+
 - (void)setKioskMode:(BOOL)enabled;
 - (void)setProximityWakeEnabled:(BOOL)enabled;
 - (void)setDemoMode:(BOOL)enabled;

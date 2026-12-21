@@ -22,6 +22,7 @@ NSString *const HAConnectionManagerDidReceiveAllStatesNotification  = @"HAConnec
 NSString *const HAConnectionManagerDidReceiveLovelaceNotification   = @"HAConnectionManagerDidReceiveLovelace";
 NSString *const HAConnectionManagerDidReceiveDashboardListNotification = @"HAConnectionManagerDidReceiveDashboardList";
 NSString *const HAConnectionManagerDidReceiveRegistriesNotification    = @"HAConnectionManagerDidReceiveRegistries";
+NSString *const HAConnectionManagerCurrentUserDidChangeNotification    = @"HAConnectionManagerCurrentUserDidChange";
 NSString *const HAConnectionManagerHADidStartNotification             = @"HAConnectionManagerHADidStart";
 
 // Reconnect backoff: delay doubles each attempt (2, 4, 8, 16s...) until it
@@ -461,6 +462,18 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     } else {
         HALogW(@"conn", @"Cannot fetch dashboard list — WebSocket not authenticated");
     }
+}
+
+- (void)fetchCurrentUser {
+    [self sendCommand:@{@"type": @"auth/current_user"} completion:^(id result, NSError *error) {
+        NSString *userId = [result isKindOfClass:[NSDictionary class]] ? result[@"id"] : nil;
+        if (![userId isKindOfClass:[NSString class]] || userId.length == 0) return;
+        HAAuthManager *auth = [HAAuthManager sharedManager];
+        if ([userId isEqualToString:auth.currentUserId]) return;
+        [auth saveCurrentUserId:userId];
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:HAConnectionManagerCurrentUserDidChangeNotification object:self];
+    }];
 }
 
 - (void)fetchLovelaceConfig:(NSString *)urlPath {
@@ -1269,6 +1282,9 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
             postNotificationName:HAConnectionManagerHADidStartNotification
                           object:weakSelf];
     }];
+
+    // Before the Lovelace config, whose views can be limited to some users
+    [self fetchCurrentUser];
 
     // Fetch available dashboards list
     [self fetchDashboardList];

@@ -24,6 +24,12 @@
 - (void)connectionManager:(HAConnectionManager *)manager didReceiveLovelaceDashboard:(HALovelaceDashboard *)dashboard;
 - (void)saveSelectedViewSelection;
 - (void)actionNavigateRequested:(NSNotification *)note;
+@property (nonatomic, strong) UISegmentedControl *viewPicker;
+- (void)viewPickerChanged:(UISegmentedControl *)sender;
+- (void)applyKioskMode;
+- (void)kioskExitTapped;
+- (void)kioskHideTimerFired;
+- (void)currentUserDidChange:(NSNotification *)note;
 @end
 
 @interface HARemoteCommandHandler (ViewPersistenceTestAccess)
@@ -69,12 +75,14 @@
     [self clearStoredViewSelections];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"HAViewIndex"];
     [[HAAuthManager sharedManager] saveSelectedDashboardPath:nil];
+    [[HAAuthManager sharedManager] setKioskMode:NO];
     [super tearDown];
 }
 
 // Cleans up the NSUserDefaults key this feature writes to, so tests don't
 // leak state into each other or into a real device's settings.
 - (void)clearStoredViewSelections {
+    [[HAAuthManager sharedManager] saveCurrentUserId:nil];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"ha_last_selected_views"];
 }
 
@@ -348,6 +356,162 @@
     XCTAssertEqual(self.dashVC.selectedViewIndex, 2, @"An unknown name must not be read as index 0");
     navigate(@"0");
     XCTAssertEqual(self.dashVC.selectedViewIndex, 0);
+}
+
+#pragma mark - Listed views (subview / visible)
+
+- (HALovelaceDashboard *)dashboardWithViewOptions:(NSArray<NSDictionary *> *)options {
+    NSMutableArray *views = [NSMutableArray array];
+    for (NSDictionary *extra in options) {
+        NSMutableDictionary *view = [[[self configWithViewPaths:@[extra[@"path"]]][@"views"] firstObject] mutableCopy];
+        [view addEntriesFromDictionary:extra];
+        [views addObject:view];
+    }
+    return [HALovelaceParser parseDashboardFromDictionary:@{@"views": views}];
+}
+
+/// home, detail (subview), climate, off (visible: false), mine (user "me"), security
+- (HALovelaceDashboard *)mixedDashboard {
+    return [self dashboardWithViewOptions:@[
+        @{@"path": @"home"},
+        @{@"path": @"detail", @"subview": @YES},
+        @{@"path": @"climate", @"visible": @YES},
+        @{@"path": @"off", @"visible": @NO},
+        @{@"path": @"mine", @"visible": @[@{@"user": @"someone"}, @{@"user": @"me"}]},
+        @{@"path": @"security"},
+    ]];
+}
+
+- (NSArray<NSString *> *)pickerTitles {
+    NSMutableArray *titles = [NSMutableArray array];
+    for (NSUInteger i = 0; i < self.dashVC.viewPicker.numberOfSegments; i++) {
+        [titles addObject:[self.dashVC.viewPicker titleForSegmentAtIndex:i]];
+    }
+    return titles;
+}
+
+- (void)navigateTo:(NSString *)path {
+    [self.dashVC actionNavigateRequested:[NSNotification notificationWithName:@"test" object:nil
+                                                                     userInfo:@{@"path": path}]];
+}
+
+- (void)showDashboard:(HALovelaceDashboard *)dashboard {
+    [self populateOneEntity];
+    HAConnectionManager *conn = [HAConnectionManager sharedManager];
+    conn.lovelaceDashboard = dashboard;
+    [self.dashVC connectionManager:conn didReceiveLovelaceDashboard:dashboard];
+}
+
+- (void)testListedViewsPerUser {
+    HALovelaceDashboard *d = [self mixedDashboard];
+    NSMutableIndexSet *withMine = [NSMutableIndexSet indexSetWithIndex:0];
+    [withMine addIndex:2]; [withMine addIndex:4]; [withMine addIndex:5];
+    NSMutableIndexSet *withoutMine = [withMine mutableCopy];
+    [withoutMine removeIndex:4];
+    XCTAssertEqualObjects([d listedViewIndexesForUserId:@"me"], withMine);
+    XCTAssertEqualObjects([d listedViewIndexesForUserId:@"other"], withoutMine);
+    XCTAssertEqualObjects([d listedViewIndexesForUserId:nil], withMine, @"An unknown user must not lose views");
+}
+
+- (void)testMalformedVisibilityKeepsHAsBehaviour {
+    HALovelaceDashboard *d = [self dashboardWithViewOptions:@[
+        @{@"path": @"string", @"visible": @"me"},               // not a list: HA shows the tab
+        @{@"path": @"null", @"visible": [NSNull null], @"subview": [NSNull null]},
+        @{@"path": @"empty", @"visible": @[]},                  // names nobody
+        @{@"path": @"junk", @"visible": @[@"me", @42, @{}]},    // no {user: id} entries
+    ]];
+    XCTAssertEqualObjects([d listedViewIndexesForUserId:@"me"],
+                          [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 2)]);
+}
+
+- (void)testNextAndPreviousListedViewStopAtEnds {
+    HALovelaceDashboard *d = [self mixedDashboard];
+    XCTAssertEqual([d listedViewIndexFromIndex:0 forward:YES userId:@"me"], 2);
+    XCTAssertEqual([d listedViewIndexFromIndex:2 forward:YES userId:@"me"], 4);
+    XCTAssertEqual([d listedViewIndexFromIndex:2 forward:YES userId:@"other"], 5);
+    XCTAssertEqual([d listedViewIndexFromIndex:5 forward:YES userId:@"me"], NSNotFound);
+    XCTAssertEqual([d listedViewIndexFromIndex:2 forward:NO userId:@"me"], 0);
+    XCTAssertEqual([d listedViewIndexFromIndex:0 forward:NO userId:@"me"], NSNotFound);
+    // From an unlisted view, to its listed neighbours
+    XCTAssertEqual([d listedViewIndexFromIndex:1 forward:YES userId:@"me"], 2);
+    XCTAssertEqual([d listedViewIndexFromIndex:1 forward:NO userId:@"me"], 0);
+}
+
+- (void)testAllViewsHiddenStillShowsFirstView {
+    [self showDashboard:[self dashboardWithViewOptions:@[
+        @{@"path": @"a", @"visible": @NO}, @{@"path": @"b", @"subview": @YES}]]];
+    XCTAssertEqual(self.dashVC.selectedViewIndex, 0);
+    XCTAssertTrue(self.dashVC.viewPicker.hidden);
+    XCTAssertEqual([self.dashVC.lovelaceDashboard listedViewIndexFromIndex:0 forward:YES userId:nil], NSNotFound);
+}
+
+- (void)testFirstLaunchOpensFirstListedView {
+    [self showDashboard:[self dashboardWithViewOptions:@[
+        @{@"path": @"hidden", @"visible": @NO}, @{@"path": @"home"}, @{@"path": @"climate"}]]];
+    XCTAssertEqual(self.dashVC.selectedViewIndex, 1);
+}
+
+- (void)testPickerListsOnlyListedViewsAndMapsSegments {
+    [[HAAuthManager sharedManager] saveCurrentUserId:@"other"];
+    [self showDashboard:[self mixedDashboard]];
+    XCTAssertEqualObjects([self pickerTitles], (@[@"home", @"climate", @"security"]));
+    XCTAssertEqual(self.dashVC.viewPicker.selectedSegmentIndex, 0);
+
+    self.dashVC.viewPicker.selectedSegmentIndex = 2;
+    [self.dashVC viewPickerChanged:self.dashVC.viewPicker];
+    XCTAssertEqual(self.dashVC.selectedViewIndex, 5, @"Segment 2 is the view at index 5");
+    XCTAssertEqual(self.dashVC.viewPicker.selectedSegmentIndex, 2);
+}
+
+- (void)testPickerFollowsCurrentUser {
+    HAAuthManager *auth = [HAAuthManager sharedManager];
+    [self showDashboard:[self mixedDashboard]];
+    XCTAssertTrue([[self pickerTitles] containsObject:@"mine"], @"Shown until the user is known");
+    [auth saveCurrentUserId:@"other"];
+    [self.dashVC currentUserDidChange:nil];
+    XCTAssertFalse([[self pickerTitles] containsObject:@"mine"]);
+    // Signing in as another account must forget the old user
+    [auth saveServerURL:@"http://127.0.0.1:1" token:@"test"];
+    XCTAssertNil(auth.currentUserId);
+    [auth clearCredentials];
+}
+
+- (void)testNavigateOpensUnlistedViewsWithNoSegmentSelected {
+    [self showDashboard:[self mixedDashboard]];
+    for (NSString *path in @[@"detail", @"off"]) {
+        [self navigateTo:path];
+        XCTAssertEqualObjects(self.dashVC.lovelaceDashboard.views[self.dashVC.selectedViewIndex].path, path);
+        XCTAssertEqual(self.dashVC.viewPicker.selectedSegmentIndex, UISegmentedControlNoSegment);
+        XCTAssertFalse(self.dashVC.viewPicker.hidden);
+    }
+}
+
+- (void)testSubviewOfSingleViewDashboardCanBeLeft {
+    [self showDashboard:[self dashboardWithViewOptions:@[
+        @{@"path": @"home"}, @{@"path": @"detail", @"subview": @YES}]]];
+    XCTAssertTrue(self.dashVC.viewPicker.hidden, @"One listed view needs no picker");
+    [self navigateTo:@"detail"];
+    XCTAssertFalse(self.dashVC.viewPicker.hidden, @"The picker is the only way back");
+}
+
+#pragma mark - Kiosk picker
+
+- (void)testKioskPickerStaysVisibleAndClearOfTheCards {
+    [[HAAuthManager sharedManager] setKioskMode:YES];
+    [self showDashboard:[self dashboardWithViewPaths:@[@"home", @"climate"]]];
+    void (^check)(NSString *) = ^(NSString *step) {
+        [self.dashVC.view layoutIfNeeded];
+        XCTAssertFalse(self.dashVC.viewPicker.hidden, @"%@", step);
+        XCTAssertGreaterThanOrEqual(CGRectGetMinY(self.dashVC.collectionView.frame),
+                                    CGRectGetMaxY(self.dashVC.viewPicker.frame), @"%@", step);
+    };
+    check(@"after rebuild");
+    [self.dashVC applyKioskMode];
+    check(@"after auth update");
+    [self.dashVC kioskExitTapped];
+    check(@"after triple tap");
+    [self.dashVC kioskHideTimerFired];
+    check(@"after hide timer");
 }
 
 @end

@@ -59,6 +59,7 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
 @property (nonatomic, strong) UICollectionView *collectionView;
 @property (nonatomic, strong) UIRefreshControl *refreshControl;
 @property (nonatomic, strong) UISegmentedControl *viewPicker;
+@property (nonatomic, copy) NSArray<NSNumber *> *pickerViewIndexes; // view index shown by each picker segment
 @property (nonatomic, strong) UIView *connectionBar;
 @property (nonatomic, strong) UILabel *connectionLabel;
 @property (nonatomic, strong) NSLayoutConstraint *connectionBarHeight;
@@ -262,6 +263,9 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
     [[NSNotificationCenter defaultCenter] addObserver:self
         selector:@selector(registriesDidLoad:)
         name:HAConnectionManagerDidReceiveRegistriesNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+        selector:@selector(currentUserDidChange:)
+        name:HAConnectionManagerCurrentUserDidChangeNotification object:nil];
     [[NSNotificationCenter defaultCenter] addObserver:self
         selector:@selector(themeDidChange:)
         name:HAThemeDidChangeNotification object:nil];
@@ -739,7 +743,7 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
     self.statusLabel.text = message;
     self.collectionView.hidden = loading;
 
-    BOOL showPicker = !loading && self.lovelaceLoaded && (self.lovelaceDashboard.views.count > 1);
+    BOOL showPicker = !loading && [self shouldShowViewPicker];
     self.viewPicker.hidden = !showPicker;
     [self updateCollectionViewTopConstraintForPicker:showPicker];
 
@@ -1419,6 +1423,7 @@ static inline NSString *HANormalizeState(id val) {
     // Build reverse lookup map: entityId -> [NSIndexPath, ...]
     [self buildEntityToIndexPathMap];
 
+    [self populateViewPicker];
     [self showLoading:NO message:nil];
     [self showConnectionBar:NO message:nil];
     [self.refreshControl endRefreshing];
@@ -1803,8 +1808,8 @@ static inline NSString *HANormalizeState(id val) {
 }
 
 // Restores the saved view index for `dashboard` (keyed by `dashboardPath`),
-// clamping to a valid index and falling back to view 0 if the stored view
-// no longer exists (e.g. it was removed from the dashboard).
+// clamping to a valid index and falling back to the first listed view if the
+// stored view no longer exists (e.g. it was removed from the dashboard).
 - (void)restoreSelectedViewIndexForDashboard:(HALovelaceDashboard *)dashboard
                                 dashboardPath:(NSString *)dashboardPath {
     NSDictionary<NSString *, id> *saved = [[HAAuthManager sharedManager] lastSelectedViewForDashboardPath:dashboardPath];
@@ -1826,7 +1831,8 @@ static inline NSString *HANormalizeState(id val) {
             return;
         }
     }
-    self.selectedViewIndex = 0;
+    NSUInteger firstListed = [self listedViewIndexes].firstIndex;
+    self.selectedViewIndex = (firstListed == NSNotFound) ? 0 : firstListed;
 }
 
 /// Takes a dashboard from the disk cache or the server as the one on screen.
@@ -1838,7 +1844,11 @@ static inline NSString *HANormalizeState(id val) {
     self.lovelaceDashboardPath = [[HAAuthManager sharedManager] selectedDashboardPath];
     self.lovelaceLoaded = YES;
     self.lovelaceFetchDone = YES;
+    [self selectInitialView];
+}
 
+- (void)selectInitialView {
+    HALovelaceDashboard *dashboard = self.lovelaceDashboard;
     // -HAViewIndex N — override the initial view index (for test harness capture)
     NSInteger bootViewIndex = [[NSUserDefaults standardUserDefaults] integerForKey:@"HAViewIndex"];
     if (bootViewIndex > 0 && (NSUInteger)bootViewIndex < dashboard.views.count) {
@@ -1846,24 +1856,54 @@ static inline NSString *HANormalizeState(id val) {
     } else {
         [self restoreSelectedViewIndexForDashboard:dashboard dashboardPath:self.lovelaceDashboardPath];
     }
-    [self populateViewPicker];
 }
 
+- (void)currentUserDidChange:(NSNotification *)notification {
+    if (!self.lovelaceLoaded) return;
+    [self selectInitialView];
+    [self rebuildDashboard];
+}
+
+- (NSIndexSet *)listedViewIndexes {
+    return [self.lovelaceDashboard listedViewIndexesForUserId:[[HAAuthManager sharedManager] currentUserId]];
+}
+
+/// The picker is shown in kiosk mode too: it is the only sign of which view is
+/// on screen. It also stays while on an unlisted view (a subview, say) so there
+/// is a way back to a dashboard's only listed view.
+- (BOOL)shouldShowViewPicker {
+    if (!self.lovelaceLoaded) return NO;
+    NSIndexSet *listed = [self listedViewIndexes];
+    return listed.count > 1 || (listed.count == 1 && ![listed containsIndex:self.selectedViewIndex]);
+}
+
+/// Syncs the picker's segments and selection. Visibility is showLoading:'s job.
 - (void)populateViewPicker {
-    [self.viewPicker removeAllSegments];
+    NSMutableArray<NSNumber *> *viewIndexes = [NSMutableArray array];
+    NSMutableArray<NSString *> *titles = [NSMutableArray array];
+    [[self listedViewIndexes] enumerateIndexesUsingBlock:^(NSUInteger idx, BOOL *stop) {
+        [viewIndexes addObject:@(idx)];
+        [titles addObject:self.lovelaceDashboard.views[idx].title];
+    }];
 
-    if (!self.lovelaceDashboard || self.lovelaceDashboard.views.count <= 1) {
-        self.viewPicker.hidden = YES;
-        return;
+    // Leave unchanged segments alone: this also runs from the picker's own
+    // value-changed event, where replacing them would cut its animation short.
+    NSMutableArray<NSString *> *currentTitles = [NSMutableArray array];
+    for (NSUInteger i = 0; i < self.viewPicker.numberOfSegments; i++) {
+        [currentTitles addObject:[self.viewPicker titleForSegmentAtIndex:i] ?: @""];
     }
-
-    for (NSUInteger i = 0; i < self.lovelaceDashboard.views.count; i++) {
-        HALovelaceView *view = self.lovelaceDashboard.views[i];
-        [self.viewPicker insertSegmentWithTitle:view.title atIndex:i animated:NO];
+    if (![titles isEqualToArray:currentTitles]) {
+        [self.viewPicker removeAllSegments];
+        for (NSUInteger i = 0; i < titles.count; i++) {
+            [self.viewPicker insertSegmentWithTitle:titles[i] atIndex:i animated:NO];
+        }
     }
+    self.pickerViewIndexes = viewIndexes;
 
-    self.viewPicker.selectedSegmentIndex = (NSInteger)self.selectedViewIndex;
-    self.viewPicker.hidden = NO;
+    // An unlisted view (opened by navigation) has no segment to select
+    NSUInteger found = [viewIndexes indexOfObject:@(self.selectedViewIndex)];
+    NSInteger segment = (found == NSNotFound) ? UISegmentedControlNoSegment : (NSInteger)found;
+    if (self.viewPicker.selectedSegmentIndex != segment) self.viewPicker.selectedSegmentIndex = segment;
 }
 
 #pragma mark - Kiosk Mode
@@ -1893,7 +1933,7 @@ static inline NSString *HANormalizeState(id val) {
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     [[UIApplication sharedApplication] setStatusBarHidden:kiosk withAnimation:UIStatusBarAnimationSlide];
 #pragma clang diagnostic pop
-    BOOL showPicker = !kiosk && self.lovelaceLoaded && (self.lovelaceDashboard.views.count > 1);
+    BOOL showPicker = [self shouldShowViewPicker];
     self.viewPicker.hidden = !showPicker;
     [self updateCollectionViewTopConstraintForPicker:showPicker];
     [self.view layoutIfNeeded];
@@ -1933,7 +1973,7 @@ static inline NSString *HANormalizeState(id val) {
     if (![[HAAuthManager sharedManager] isKioskMode]) return;
     // Temporarily show nav bar and restore normal layout
     [self.navigationController setNavigationBarHidden:NO animated:YES];
-    BOOL showPicker = self.lovelaceLoaded && (self.lovelaceDashboard.views.count > 1);
+    BOOL showPicker = [self shouldShowViewPicker];
     [self updateCollectionViewTopConstraintForPicker:showPicker];
     [UIView animateWithDuration:0.3 animations:^{
         [self.view layoutIfNeeded];
@@ -1949,8 +1989,7 @@ static inline NSString *HANormalizeState(id val) {
 - (void)kioskHideTimerFired {
     if ([[HAAuthManager sharedManager] isKioskMode]) {
         [self.navigationController setNavigationBarHidden:YES animated:YES];
-        self.collectionViewTopToPickerConstraint.active = NO;
-        self.collectionViewTopToViewConstraint.active = YES;
+        [self updateCollectionViewTopConstraintForPicker:[self shouldShowViewPicker]];
         [UIView animateWithDuration:0.3 animations:^{
             [self.view layoutIfNeeded];
         }];
@@ -2074,7 +2113,9 @@ static inline NSString *HANormalizeState(id val) {
 
 - (void)viewPickerChanged:(UISegmentedControl *)sender {
     [HAHaptics selectionChanged];
-    self.selectedViewIndex = (NSUInteger)sender.selectedSegmentIndex;
+    NSInteger segment = sender.selectedSegmentIndex;
+    if (segment < 0 || (NSUInteger)segment >= self.pickerViewIndexes.count) return;
+    self.selectedViewIndex = self.pickerViewIndexes[(NSUInteger)segment].unsignedIntegerValue;
     [self saveSelectedViewSelection];
     [self rebuildDashboard];
 }
@@ -2525,7 +2566,6 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
         if ([view.path isEqualToString:viewPath] ||
             [view.title.lowercaseString isEqualToString:viewPath.lowercaseString]) {
             self.selectedViewIndex = i;
-            self.viewPicker.selectedSegmentIndex = (NSInteger)i;
             [self saveSelectedViewSelection];
             [self rebuildDashboard];
             return;
@@ -2538,7 +2578,6 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
     NSInteger idx = [viewPath integerValue];
     if (isNumeric && (NSUInteger)idx < dashboard.views.count) {
         self.selectedViewIndex = (NSUInteger)idx;
-        self.viewPicker.selectedSegmentIndex = (NSInteger)idx;
         [self saveSelectedViewSelection];
         [self rebuildDashboard];
     }

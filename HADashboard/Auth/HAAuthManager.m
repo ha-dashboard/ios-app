@@ -16,6 +16,7 @@ static NSString *const kRefreshTokenKey  = @"ha_refresh_token";
 static NSString *const kTokenExpiryKey   = @"ha_token_expiry";
 static NSString *const kSelectedDashboardKey = @"ha_selected_dashboard";
 static NSString *const kLastSelectedViewsKey = @"ha_last_selected_views";
+static NSString *const kCurrentUserIdKey = @"ha_current_user_id";
 static NSString *const kDefaultDashboardViewKey = @"__default__";
 static NSString *const kKioskModeKey         = @"ha_kiosk_mode";
 static NSString *const kProximityWakeKey     = @"ha_proximity_wake";
@@ -122,6 +123,7 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
 
 - (void)saveServerURL:(NSString *)url token:(NSString *)token {
     [self invalidatePendingTokenRefreshes];
+    [self saveCurrentUserId:nil]; // may be a different account
     NSString *normalizedURL = [HAAuthManager normalizedURL:url];
 
     [HAKeychainHelper setString:normalizedURL forKey:kServerURLKey];
@@ -149,6 +151,7 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
                 refreshToken:(NSString *)refreshToken
                    expiresIn:(NSTimeInterval)expiresIn {
     [self invalidatePendingTokenRefreshes];
+    [self saveCurrentUserId:nil]; // may be a different account
     NSString *normalizedURL = [HAAuthManager normalizedURL:serverURL];
     NSDate *expiry = [NSDate dateWithTimeIntervalSinceNow:expiresIn];
 
@@ -337,6 +340,18 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
     NSString *key = [self normalizedDashboardViewKeyForPath:dashboardPath];
     NSDictionary *all = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kLastSelectedViewsKey];
     return all[key];
+}
+
+- (NSString *)currentUserId {
+    return [[NSUserDefaults standardUserDefaults] stringForKey:kCurrentUserIdKey];
+}
+
+- (void)saveCurrentUserId:(NSString *)userId {
+    if (userId.length > 0) {
+        [[NSUserDefaults standardUserDefaults] setObject:userId forKey:kCurrentUserIdKey];
+    } else {
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:kCurrentUserIdKey];
+    }
 }
 
 - (void)setKioskMode:(BOOL)enabled {
