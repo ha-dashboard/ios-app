@@ -54,6 +54,14 @@
 - (UIView *)view { return self.fakeView; }
 @end
 
+/// Stands in for a wake controller that reports its state.
+@interface HAFakeWakeController : NSObject
+@property (nonatomic, assign, getter=isSleeping) BOOL sleeping;
+@end
+@implementation HAFakeWakeController
+- (void)stop {}
+@end
+
 @interface HAViewSwipeTests : XCTestCase
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UICollectionView *collectionView;
@@ -297,6 +305,24 @@
     [self swipeForward:YES on:vc];
     XCTAssertEqualWithAccuracy(vc.collectionView.contentOffset.y, top, 0.5);
     XCTAssertTrue(CGAffineTransformIsIdentity(vc.collectionView.transform));
+}
+
+- (void)testDashboardGestureRefusesWhileTheWakeControllerSleeps {
+    HADashboardViewController *vc = [self dashboardShowingViews:@[@{@"path": @"home"}, @{@"path": @"last"}]];
+    HAViewSwipeController *swipe = vc.viewSwipeController;
+    HAFakeTouch *touch = [[HAFakeTouch alloc] init];
+    touch.fakeView = vc.collectionView;
+    HAFakePan *pan = [[HAFakePan alloc] init];
+    pan.fakeVelocity = CGPointMake(-300, 0);
+    [swipe setValue:pan forKey:@"panGesture"];
+    HAFakeWakeController *wake = [[HAFakeWakeController alloc] init];
+    [vc setValue:wake forKey:@"proximityWakeController"];
+    for (NSNumber *sleeping in @[@YES, @NO]) {
+        wake.sleeping = sleeping.boolValue;
+        XCTAssertEqual([swipe gestureRecognizer:pan shouldReceiveTouch:touch], !sleeping.boolValue);
+        XCTAssertEqual([swipe gestureRecognizerShouldBegin:pan], !sleeping.boolValue);
+    }
+    [vc setValue:nil forKey:@"proximityWakeController"];
 }
 
 - (void)testDashboardGestureFollowsTheSetting {

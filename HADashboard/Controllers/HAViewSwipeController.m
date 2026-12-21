@@ -81,7 +81,7 @@ static const CGFloat kFlickMinDistance = 20.0;
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
-    if ([self isDashboardCovered]) return NO;
+    if (!self.isEnabled() || [self isDashboardCovered]) return NO;
     CGPoint velocity = [self.panGesture velocityInView:self.collectionView];
     return fabs(velocity.x) > fabs(velocity.y) * kHorizontalBias;
 }
