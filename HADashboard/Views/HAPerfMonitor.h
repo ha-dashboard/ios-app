@@ -9,6 +9,9 @@
 
 + (instancetype)sharedMonitor;
 
+/// YES on iPad 2/3-class (A5) hardware. Valid without calling -start.
+@property (nonatomic, assign, readonly) BOOL isLightweight;
+
 /// Start collecting metrics (CADisplayLink + flush timer).
 - (void)start;
 

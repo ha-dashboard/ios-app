@@ -48,9 +48,20 @@
 #import "HASunBasedTheme.h"
 #import "HAToastView.h"
 #import "HAProximityWakeController.h"
+#import "HAViewSwipeController.h"
 #import <QuartzCore/QuartzCore.h>
 
 static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
+
+/// Slide of the new view after a swipe
+static const CGFloat kViewSlideDistance = 60.0;
+static const NSTimeInterval kViewSlideDuration = 0.2;
+
+typedef NS_ENUM(NSInteger, HAViewSlide) {
+    HAViewSlideNone,
+    HAViewSlideFromRight, // to the next view
+    HAViewSlideFromLeft,  // to the previous view
+};
 
 @interface HADashboardViewController () <UICollectionViewDataSource, UICollectionViewDelegate,
     UICollectionViewDelegateFlowLayout, HAColumnarLayoutDelegate, HAMasonryLayoutDelegate, HAPanelLayoutDelegate,
@@ -77,6 +88,7 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
 @property (nonatomic, strong) UITapGestureRecognizer *kioskExitTap;
 @property (nonatomic, strong) NSTimer *kioskHideTimer;
 @property (nonatomic, strong) HAProximityWakeController *proximityWakeController;
+@property (nonatomic, strong) HAViewSwipeController *viewSwipeController;
 @property (nonatomic, strong) NSLayoutConstraint *viewPickerTopConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *collectionViewTopToPickerConstraint;
 @property (nonatomic, strong) NSLayoutConstraint *collectionViewTopToViewConstraint;
@@ -222,6 +234,15 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
     self.longPressGesture = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleLongPress:)];
     self.longPressGesture.minimumPressDuration = 0.5;
     [self.collectionView addGestureRecognizer:self.longPressGesture];
+
+    // Swipe left or right to change view
+    __weak typeof(self) weakSelf = self;
+    self.viewSwipeController = [[HAViewSwipeController alloc] initWithCollectionView:self.collectionView
+        isEnabled:^BOOL {
+            return [[HAAuthManager sharedManager] swipeBetweenViews];
+        } onSwipe:^(BOOL forward) {
+            [weakSelf showAdjacentViewForward:forward];
+        }];
 
     // Listen for entity updates
     HAConnectionManager *conn = [HAConnectionManager sharedManager];
@@ -2115,9 +2136,44 @@ static inline NSString *HANormalizeState(id val) {
     [HAHaptics selectionChanged];
     NSInteger segment = sender.selectedSegmentIndex;
     if (segment < 0 || (NSUInteger)segment >= self.pickerViewIndexes.count) return;
-    self.selectedViewIndex = self.pickerViewIndexes[(NSUInteger)segment].unsignedIntegerValue;
+    [self selectViewAtIndex:self.pickerViewIndexes[(NSUInteger)segment].unsignedIntegerValue slide:HAViewSlideNone];
+}
+
+/// The one way to change view: remembers it, rebuilds and starts at its top.
+- (void)selectViewAtIndex:(NSUInteger)index slide:(HAViewSlide)slide {
+    self.selectedViewIndex = index;
     [self saveSelectedViewSelection];
     [self rebuildDashboard];
+
+    UIEdgeInsets inset = self.collectionView.contentInset;
+    if (@available(iOS 11.0, *)) inset = self.collectionView.adjustedContentInset;
+    [self.collectionView setContentOffset:CGPointMake(-inset.left, -inset.top) animated:NO];
+
+    if (slide != HAViewSlideNone) [self slideInCollectionView:slide];
+}
+
+- (void)showAdjacentViewForward:(BOOL)forward {
+    NSUInteger index = [self.lovelaceDashboard listedViewIndexFromIndex:self.selectedViewIndex
+                                                                forward:forward
+                                                                 userId:[[HAAuthManager sharedManager] currentUserId]];
+    if (!self.lovelaceLoaded || index == NSNotFound) return; // first or last view
+    [HAHaptics selectionChanged];
+    [self selectViewAtIndex:index slide:forward ? HAViewSlideFromRight : HAViewSlideFromLeft];
+}
+
+/// Moves the already built view into place. A transform needs no snapshot or
+/// blending; A5 iPads still skip it, as building the view takes all they have.
+- (void)slideInCollectionView:(HAViewSlide)slide {
+    if (UIAccessibilityIsReduceMotionEnabled() || [HAPerfMonitor sharedMonitor].isLightweight) return;
+
+    [self.collectionView layoutIfNeeded]; // build the cells before the clock starts
+    CGFloat offset = (slide == HAViewSlideFromRight) ? kViewSlideDistance : -kViewSlideDistance;
+    self.collectionView.transform = CGAffineTransformMakeTranslation(offset, 0);
+    [UIView animateWithDuration:kViewSlideDuration delay:0
+                        options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+        self.collectionView.transform = CGAffineTransformIdentity;
+    } completion:nil];
 }
 
 #pragma mark - UICollectionViewDataSource
@@ -2565,9 +2621,7 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
         HALovelaceView *view = dashboard.views[i];
         if ([view.path isEqualToString:viewPath] ||
             [view.title.lowercaseString isEqualToString:viewPath.lowercaseString]) {
-            self.selectedViewIndex = i;
-            [self saveSelectedViewSelection];
-            [self rebuildDashboard];
+            [self selectViewAtIndex:i slide:HAViewSlideNone];
             return;
         }
     }
@@ -2577,9 +2631,7 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
     BOOL isNumeric = viewPath.length > 0 && [viewPath rangeOfCharacterFromSet:nonDigits].location == NSNotFound;
     NSInteger idx = [viewPath integerValue];
     if (isNumeric && (NSUInteger)idx < dashboard.views.count) {
-        self.selectedViewIndex = (NSUInteger)idx;
-        [self saveSelectedViewSelection];
-        [self rebuildDashboard];
+        [self selectViewAtIndex:(NSUInteger)idx slide:HAViewSlideNone];
     }
 }
 

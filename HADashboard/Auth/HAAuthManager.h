@@ -39,6 +39,9 @@ typedef NS_ENUM(NSInteger, HAAuthMode) {
 /// Auto-reload dashboard when its Lovelace config changes on the server (default: YES)
 @property (nonatomic, readonly) BOOL autoReloadDashboard;
 
+/// Swipe left or right on the dashboard to change view (default: YES)
+@property (nonatomic, readonly) BOOL swipeBetweenViews;
+
 /// Camera streams are muted by default in grid and fullscreen (default: YES)
 @property (nonatomic, readonly) BOOL cameraGlobalMute;
 
@@ -90,6 +93,7 @@ typedef NS_ENUM(NSInteger, HAAuthMode) {
 - (void)setProximityWakeEnabled:(BOOL)enabled;
 - (void)setDemoMode:(BOOL)enabled;
 - (void)setAutoReloadDashboard:(BOOL)enabled;
+- (void)setSwipeBetweenViews:(BOOL)enabled;
 - (void)setCameraGlobalMute:(BOOL)muted;
 - (void)clearCredentials;
 

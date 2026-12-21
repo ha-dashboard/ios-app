@@ -78,6 +78,12 @@
 "settings.section.wake_on_touch.help" = "Atténue l'écran après 60 secondes d'inactivité. Touchez n'importe où pour le réveiller.";
 
 /* Toggle row title in Settings > Display. */
+"settings.section.swipe_views.title" = "Balayer entre les vues";
+
+/* Help paragraph under the "Swipe Between Views" toggle in Settings. A view is one tab of a dashboard. */
+"settings.section.swipe_views.help" = "Balayez le tableau de bord vers la gauche ou la droite pour changer de vue. Fonctionne aussi en mode kiosque.";
+
+/* Toggle row title in Settings > Display. */
 "settings.section.demo_mode.title" = "Mode démo";
 
 /* Help paragraph under the "Demo Mode" toggle in Settings. */

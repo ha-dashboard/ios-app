@@ -22,6 +22,7 @@ static NSString *const kKioskModeKey         = @"ha_kiosk_mode";
 static NSString *const kProximityWakeKey     = @"ha_proximity_wake";
 static NSString *const kDemoModeKey      = @"ha_demo_mode";
 static NSString *const kAutoReloadDashboardKey = @"ha_auto_reload_dashboard";
+static NSString *const kSwipeBetweenViewsKey = @"ha_swipe_between_views";
 static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
 
 @interface HAAuthManager ()
@@ -34,6 +35,7 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
 @property (nonatomic, assign, readwrite, getter=isKioskMode) BOOL kioskMode;
 @property (nonatomic, assign, readwrite, getter=isDemoMode) BOOL demoMode;
 @property (nonatomic, assign, readwrite) BOOL autoReloadDashboard;
+@property (nonatomic, assign, readwrite) BOOL swipeBetweenViews;
 @property (nonatomic, assign, readwrite) BOOL cameraGlobalMute;
 @property (nonatomic, strong) NSTimer *refreshTimer;
 @property (nonatomic, strong) NSMutableArray<void (^)(BOOL, NSError *)> *pendingRefreshCompletions;
@@ -70,6 +72,11 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
             _autoReloadDashboard = [[NSUserDefaults standardUserDefaults] boolForKey:kAutoReloadDashboardKey];
         } else {
             _autoReloadDashboard = YES;
+        }
+        if ([[NSUserDefaults standardUserDefaults] objectForKey:kSwipeBetweenViewsKey] != nil) {
+            _swipeBetweenViews = [[NSUserDefaults standardUserDefaults] boolForKey:kSwipeBetweenViewsKey];
+        } else {
+            _swipeBetweenViews = YES;
         }
         // Camera mute: default YES (muted) when never configured
         if ([[NSUserDefaults standardUserDefaults] objectForKey:kCameraGlobalMuteKey] != nil) {
@@ -375,6 +382,12 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
     [[NSNotificationCenter defaultCenter] postNotificationName:HAAuthManagerDidUpdateNotification object:self];
 }
 
+- (void)setSwipeBetweenViews:(BOOL)enabled {
+    _swipeBetweenViews = enabled;
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kSwipeBetweenViewsKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
 - (void)setAutoReloadDashboard:(BOOL)enabled {
     _autoReloadDashboard = enabled;
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kAutoReloadDashboardKey];
@@ -418,6 +431,7 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
     self.proximityWakeEnabled = NO;
     self.demoMode = NO;
     self.autoReloadDashboard = YES;
+    self.swipeBetweenViews = YES;
     self.cameraGlobalMute = YES;
 
     [self.refreshTimer invalidate];
