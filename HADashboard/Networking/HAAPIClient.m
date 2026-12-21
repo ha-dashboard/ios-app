@@ -13,7 +13,6 @@ static NSError *HACrossOriginAPIPathError(void) {
 @property (nonatomic, strong) NSURL *baseURL;
 @property (nonatomic, copy)   NSString *token;
 @property (nonatomic, strong) NSURLSession *session;
-@property (nonatomic, assign) BOOL isRetrying401;
 @property (nonatomic, assign, getter=isCancelled) BOOL cancelled;
 @property (nonatomic, assign, readwrite) NSTimeInterval requestTimeoutInterval;
 @property (nonatomic, assign, readwrite) NSTimeInterval resourceTimeoutInterval;
@@ -192,132 +191,95 @@ static NSError *HACrossOriginAPIPathError(void) {
 }
 
 - (NSURLSessionDataTask *)executeRequestWithTask:(NSURLRequest *)request completion:(HAAPIResponseBlock)completion {
-    if (self.isCancelled) {
-        ha_dispatchMainCompletion(completion, nil,
-            [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);
-        return nil;
-    }
-    NSURLSessionDataTask *task = [self.session dataTaskWithRequest:request
-        completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-            if (self.isCancelled) return;
-            if (error) {
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (completion) completion(nil, error);
-                });
+    return [self startRequest:request isRetry:NO completion:^(NSData *data, NSError *error) {
+        if (error) {
+            ha_dispatchMainCompletion(completion, nil, error);
+            return;
+        }
+        id parsed = nil;
+        if (data.length > 0) {
+            NSError *jsonError = nil;
+            parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
+            if (jsonError) {
+                ha_dispatchMainCompletion(completion, nil, jsonError);
                 return;
             }
-
-            NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
-            NSInteger statusCode = httpResponse.statusCode;
-
-            if (statusCode == 401) {
-                if (!self.isRetrying401) {
-                    self.isRetrying401 = YES;
-                    [[HAAuthManager sharedManager] handleAuthFailureWithCompletion:^(NSString *newToken, NSError *refreshError) {
-                        self.isRetrying401 = NO;
-                        if (self.isCancelled) return;
-                        if (newToken) {
-                            self.token = newToken;
-                            NSMutableURLRequest *retry = [request mutableCopy];
-                            [retry setValue:[NSString stringWithFormat:@"Bearer %@", newToken]
-                                forHTTPHeaderField:@"Authorization"];
-                            [self executeRequest:retry completion:completion];
-                        } else {
-                            ha_dispatchMainCompletion(completion, nil, refreshError);
-                        }
-                    }];
-                    return;
-                }
-
-                NSError *authError = [NSError errorWithDomain:@"HAAPIClient"
-                                                         code:401
-                                                     userInfo:@{NSLocalizedDescriptionKey: @"Unauthorized — check your access token"}];
-                ha_dispatchMainCompletion(completion, nil, authError);
-                return;
-            }
-
-            if (statusCode < 200 || statusCode >= 300) {
-                NSString *msg = [NSString stringWithFormat:@"HTTP %ld", (long)statusCode];
-                NSError *httpError = [NSError errorWithDomain:@"HAAPIClient"
-                                                         code:statusCode
-                                                     userInfo:@{NSLocalizedDescriptionKey: msg}];
-                ha_dispatchMainCompletion(completion, nil, httpError);
-                return;
-            }
-
-            id parsed = nil;
-            if (data.length > 0) {
-                NSError *jsonError = nil;
-                parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:&jsonError];
-                if (jsonError) {
-                    ha_dispatchMainCompletion(completion, nil, jsonError);
-                    return;
-                }
-            }
-
-            ha_dispatchMainCompletion(completion, parsed, nil);
-        }];
-
-    [task resume];
-    return task;
+        }
+        ha_dispatchMainCompletion(completion, parsed, nil);
+    }];
 }
 
 /// /api/template returns UTF-8 text, unlike the JSON documents served by the
 /// other API endpoints. Keep its decoding isolated so existing callers retain
 /// their JSON response contract.
 - (void)executePlainTextRequest:(NSURLRequest *)request completion:(HAAPIResponseBlock)completion {
+    [self startRequest:request isRetry:NO completion:^(NSData *data, NSError *error) {
+        if (error) {
+            ha_dispatchMainCompletion(completion, nil, error);
+            return;
+        }
+        NSString *rendered = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (!rendered) {
+            NSError *decodeError = [NSError errorWithDomain:@"HAAPIClient" code:-4
+                userInfo:@{NSLocalizedDescriptionKey: @"Template response was not UTF-8 text"}];
+            ha_dispatchMainCompletion(completion, nil, decodeError);
+            return;
+        }
+        ha_dispatchMainCompletion(completion, rendered, nil);
+    }];
+}
+
+/// Sends a request and passes on the body of a 2xx response, or an error.
+///
+/// Home Assistant answers 401 both for an expired token and for a request the
+/// user is not allowed to make, so a refreshed token does not mean the retry
+/// will succeed. Each request therefore gets one refresh and one retry;
+/// isRetry belongs to the request, never to the client.
+- (NSURLSessionDataTask *)startRequest:(NSURLRequest *)request
+                               isRetry:(BOOL)isRetry
+                            completion:(void (^)(NSData *data, NSError *error))completion {
     if (self.isCancelled) {
-        ha_dispatchMainCompletion(completion, nil,
-            [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);
-        return;
+        completion(nil, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]);
+        return nil;
     }
     NSURLSessionDataTask *task = [self.session dataTaskWithRequest:request
         completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
             if (self.isCancelled) return;
             if (error) {
-                ha_dispatchMainCompletion(completion, nil, error);
+                completion(nil, error);
                 return;
             }
 
-            NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)response;
-            NSInteger statusCode = httpResponse.statusCode;
-            if (statusCode == 401 && !self.isRetrying401) {
-                self.isRetrying401 = YES;
+            NSInteger statusCode = ((NSHTTPURLResponse *)response).statusCode;
+            if (statusCode == 401 && !isRetry) {
                 [[HAAuthManager sharedManager] handleAuthFailureWithCompletion:^(NSString *newToken, NSError *refreshError) {
-                    self.isRetrying401 = NO;
                     if (self.isCancelled) return;
-                    if (newToken) {
-                        self.token = newToken;
-                        NSMutableURLRequest *retry = [request mutableCopy];
-                        [retry setValue:[NSString stringWithFormat:@"Bearer %@", newToken]
-                            forHTTPHeaderField:@"Authorization"];
-                        [self executePlainTextRequest:retry completion:completion];
-                    } else {
-                        ha_dispatchMainCompletion(completion, nil, refreshError);
+                    if (!newToken) {
+                        completion(nil, refreshError);
+                        return;
                     }
+                    self.token = newToken;
+                    NSMutableURLRequest *retry = [request mutableCopy];
+                    [retry setValue:[NSString stringWithFormat:@"Bearer %@", newToken]
+                        forHTTPHeaderField:@"Authorization"];
+                    [self startRequest:retry isRetry:YES completion:completion];
                 }];
                 return;
             }
+
             if (statusCode < 200 || statusCode >= 300) {
                 NSString *message = statusCode == 401 ? @"Unauthorized — check your access token"
                     : [NSString stringWithFormat:@"HTTP %ld", (long)statusCode];
-                NSError *httpError = [NSError errorWithDomain:@"HAAPIClient"
-                                                         code:statusCode
-                                                     userInfo:@{NSLocalizedDescriptionKey: message}];
-                ha_dispatchMainCompletion(completion, nil, httpError);
+                completion(nil, [NSError errorWithDomain:@"HAAPIClient"
+                                                    code:statusCode
+                                                userInfo:@{NSLocalizedDescriptionKey: message}]);
                 return;
             }
 
-            NSString *rendered = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-            if (!rendered) {
-                NSError *decodeError = [NSError errorWithDomain:@"HAAPIClient" code:-4
-                    userInfo:@{NSLocalizedDescriptionKey: @"Template response was not UTF-8 text"}];
-                ha_dispatchMainCompletion(completion, nil, decodeError);
-                return;
-            }
-            ha_dispatchMainCompletion(completion, rendered, nil);
+            completion(data, nil);
         }];
     [task resume];
+    return task;
 }
 
 @end
