@@ -138,6 +138,13 @@
     XCTAssertTrue([self subscribedToStarted]);
 }
 
+- (void)testConnectionLostBeforeTheAnswerSubscribesToNothing {
+    [self.manager webSocketClientDidAuthenticate:self.client];
+    [self.manager webSocketClient:self.client didDisconnectWithError:nil];
+    XCTAssertFalse([self subscribedToStarted]);
+    XCTAssertFalse(self.manager.currentUserIsKnown);
+}
+
 - (void)testUserIdIsRememberedPerServerButNotAsKnown {
     self.manager.lastConnectedServerURL = @"http://session-test-a";
     [self connectAsUser:@{@"id": @"abc", @"is_admin": @YES}];

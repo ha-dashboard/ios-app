@@ -1261,6 +1261,8 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     [self sendCommand:@{@"type": @"auth/current_user"} completion:^(id result, NSError *error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
+        // The connection dropped; the next one asks again.
+        if (error && error.code != HAConnectionManagerErrorCommandRefused) return;
 
         NSString *userId = [result isKindOfClass:[NSDictionary class]] ? result[@"id"] : nil;
         if ([userId isKindOfClass:[NSString class]]) {
