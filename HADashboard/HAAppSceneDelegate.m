@@ -9,7 +9,9 @@
     (void)connectionOptions;
     if (![scene isKindOfClass:[UIWindowScene class]]) return;
     if (!self.window) {
-        self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+        // Must be HAThemeAwareWindow: a plain UIWindow never reports touches,
+        // so Wake on Touch could dim the screen but not wake it (#35).
+        self.window = [[HAThemeAwareWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     }
     HAAppDelegate *appDelegate = (HAAppDelegate *)[UIApplication sharedApplication].delegate;
     [appDelegate configureInitialInterfaceInWindow:self.window];

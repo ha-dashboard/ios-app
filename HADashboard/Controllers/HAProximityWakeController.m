@@ -1,22 +1,26 @@
 #import "HAProximityWakeController.h"
+#import "HAAuthManager.h"
 
 NSString *const HAWindowUserDidInteractNotification = @"HAWindowUserDidInteractNotification";
 NSString *const HAProximityWakeSetBrightnessNotification = @"HAProximityWakeSetBrightnessNotification";
 NSString *const HAProximityWakeSleepNotification = @"HAProximityWakeSleepNotification";
 
-/// Seconds of inactivity before the screen dims.
-static const NSTimeInterval kDimDelay = 60.0;
 /// Duration of the dim-to-black animation.
 static const NSTimeInterval kDimDuration = 4.0;
 /// Duration of the wake (overlay fade-out) animation.
 static const NSTimeInterval kWakeDuration = 0.35;
+/// Brightness to go back to, stored only while the screen is dimmed.
+static NSString *const kPreDimBrightnessKey = @"ha_pre_dim_brightness";
+/// Stored levels at or below this are not worth restoring: they would "wake"
+/// the screen to darkness.
+static const CGFloat kMinRestorableBrightness = 0.01;
 
 @interface HAProximityWakeController ()
 @property (nonatomic, weak)   UIWindow *window;
 @property (nonatomic, strong) NSTimer  *idleTimer;
 @property (nonatomic, strong) UIView   *sleepOverlay;
 @property (nonatomic, assign) CGFloat   savedBrightness;
-@property (nonatomic, assign) BOOL      sleeping;
+@property (nonatomic, assign, getter=isSleeping) BOOL sleeping;
 @end
 
 @implementation HAProximityWakeController
@@ -27,6 +31,41 @@ static const NSTimeInterval kWakeDuration = 0.35;
         _window = window;
     }
     return self;
+}
+
+#pragma mark - Screen brightness
+
+// Class methods so tests can substitute them: brightness is a no-op on the
+// simulator.
++ (CGFloat)screenBrightness {
+    return [UIScreen mainScreen].brightness;
+}
+
++ (void)setScreenBrightness:(CGFloat)brightness {
+    [UIScreen mainScreen].brightness = brightness;
+}
+
++ (void)storePreDimBrightness:(CGFloat)brightness {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setDouble:brightness forKey:kPreDimBrightnessKey];
+    [defaults synchronize];
+}
+
++ (void)clearPreDimBrightness {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults removeObjectForKey:kPreDimBrightnessKey];
+    [defaults synchronize];
+}
+
++ (void)restoreBrightnessAfterInterruptedDim {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if (![defaults objectForKey:kPreDimBrightnessKey]) return;
+
+    CGFloat stored = MIN([defaults doubleForKey:kPreDimBrightnessKey], 1.0);
+    [self clearPreDimBrightness];
+    if (stored > kMinRestorableBrightness && stored > [self screenBrightness]) {
+        [self setScreenBrightness:stored];
+    }
 }
 
 #pragma mark - Public
@@ -57,7 +96,7 @@ static const NSTimeInterval kWakeDuration = 0.35;
 
 - (void)scheduleIdleTimer {
     [self.idleTimer invalidate];
-    self.idleTimer = [NSTimer scheduledTimerWithTimeInterval:kDimDelay
+    self.idleTimer = [NSTimer scheduledTimerWithTimeInterval:[HAAuthManager sharedManager].proximityWakeDimDelay
                                                       target:self
                                                     selector:@selector(idleTimerFired)
                                                     userInfo:nil
@@ -88,12 +127,29 @@ static const NSTimeInterval kWakeDuration = 0.35;
         // Keep the panel visually asleep, but make the next wake use the new
         // level rather than restoring the stale brightness from before sleep.
         self.savedBrightness = value;
+        [[self class] storePreDimBrightness:value];
     } else {
-        [UIScreen mainScreen].brightness = value;
+        [[self class] setScreenBrightness:value];
     }
 }
 
 - (void)remoteSleepRequested {
+    if (self.sleeping) {
+        // Already dimmed, perhaps only partially: screen-off means fully dark.
+        self.sleepOverlay.backgroundColor = [UIColor blackColor];
+        [[self class] setScreenBrightness:0.0];
+        return;
+    }
+    [self sleepAtLevel:0.0 duration:0.0];
+}
+
+#pragma mark - Dim / wake
+
+- (void)dim {
+    [self sleepAtLevel:[HAAuthManager sharedManager].proximityWakeDimLevel duration:kDimDuration];
+}
+
+- (void)sleepAtLevel:(CGFloat)level duration:(NSTimeInterval)duration {
     if (self.sleeping) return;
 
     UIWindow *window = self.window;
@@ -102,44 +158,32 @@ static const NSTimeInterval kWakeDuration = 0.35;
     [self.idleTimer invalidate];
     self.idleTimer = nil;
     self.sleeping = YES;
-    self.savedBrightness = [UIScreen mainScreen].brightness;
+    self.savedBrightness = [[self class] screenBrightness];
+    [[self class] storePreDimBrightness:self.savedBrightness];
 
     UIView *overlay = [[UIView alloc] initWithFrame:window.bounds];
-    overlay.backgroundColor = [UIColor blackColor];
-    overlay.alpha = 1.0;
-    overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    overlay.userInteractionEnabled = YES;
-    self.sleepOverlay = overlay;
-    [window addSubview:overlay];
-    [UIScreen mainScreen].brightness = 0.0;
-}
-
-#pragma mark - Dim / wake
-
-- (void)dim {
-    if (self.sleeping) return;
-
-    UIWindow *window = self.window;
-    if (!window) return;
-
-    self.sleeping = YES;
-    self.savedBrightness = [UIScreen mainScreen].brightness;
-
-    UIView *overlay = [[UIView alloc] initWithFrame:window.bounds];
-    overlay.backgroundColor = [UIColor blackColor];
-    overlay.alpha = 0.0;
+    // Fully dark hides the dashboard; a partial dim leaves it readable.
+    overlay.backgroundColor = level > 0 ? [UIColor clearColor] : [UIColor blackColor];
+    overlay.alpha = duration > 0 ? 0.0 : 1.0;
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     // userInteractionEnabled YES so it absorbs touches (sendEvent: still fires for wake)
     overlay.userInteractionEnabled = YES;
     self.sleepOverlay = overlay;
     [window addSubview:overlay];
 
-    [UIView animateWithDuration:kDimDuration delay:0
-                        options:UIViewAnimationOptionCurveEaseIn
-                     animations:^{
+    // Dimming must never make the screen brighter than it already was.
+    CGFloat dimmedBrightness = MIN(level, self.savedBrightness);
+    void (^applyDim)(void) = ^{
         overlay.alpha = 1.0;
-        [UIScreen mainScreen].brightness = 0.0;
-    } completion:nil];
+        [[self class] setScreenBrightness:dimmedBrightness];
+    };
+    if (duration > 0) {
+        [UIView animateWithDuration:duration delay:0
+                            options:UIViewAnimationOptionCurveEaseIn
+                         animations:applyDim completion:nil];
+    } else {
+        applyDim();
+    }
 }
 
 - (void)wake {
@@ -148,7 +192,8 @@ static const NSTimeInterval kWakeDuration = 0.35;
 
     // Restore brightness immediately so the first thing the user sees is the
     // screen coming back on, not a black frame while the overlay fades.
-    [UIScreen mainScreen].brightness = self.savedBrightness;
+    [[self class] setScreenBrightness:self.savedBrightness];
+    [[self class] clearPreDimBrightness];
 
     UIView *overlay = self.sleepOverlay;
     self.sleepOverlay = nil;
@@ -167,7 +212,8 @@ static const NSTimeInterval kWakeDuration = 0.35;
 - (void)wakeImmediately {
     if (!self.sleeping) return;
     self.sleeping = NO;
-    [UIScreen mainScreen].brightness = self.savedBrightness;
+    [[self class] setScreenBrightness:self.savedBrightness];
+    [[self class] clearPreDimBrightness];
     [self.sleepOverlay.layer removeAllAnimations];
     [self.sleepOverlay removeFromSuperview];
     self.sleepOverlay = nil;

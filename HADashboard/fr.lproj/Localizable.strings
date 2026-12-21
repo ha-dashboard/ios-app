@@ -68,14 +68,29 @@
 /* Toggle row title in Settings > Display. */
 "settings.section.kiosk_mode.title" = "Mode kiosque";
 
-/* Help paragraph under the "Kiosk Mode" toggle in Settings. Two paragraphs, can wrap. */
-"settings.section.kiosk_mode.help" = "Masque la barre de navigation et empêche la mise en veille de l'écran. Touchez trois fois le haut de l'écran pour afficher temporairement les commandes.\n\nPour un verrouillage complet, activez l'Accès guidé dans Réglages de l'iPad → Accessibilité → Accès guidé, puis cliquez trois fois sur le bouton principal dans l'app.";
+/* Help paragraph under the "Kiosk Mode" toggle in Settings. Three paragraphs, can wrap. */
+"settings.section.kiosk_mode.help" = "Masque la barre de navigation et empêche la mise en veille de l'écran. Touchez trois fois le haut de l'écran pour afficher temporairement les commandes.\n\nLe mode kiosque n'atténue pas l'écran à lui seul : activez pour cela Réveil au toucher. Tant qu'une app maintient l'appareil éveillé, son rétroéclairage ne peut pas s'éteindre complètement : un écran atténué peut donc rester légèrement lumineux et consommer un peu de batterie.\n\nPour un verrouillage complet, activez l'Accès guidé dans Réglages de l'iPad → Accessibilité → Accès guidé, puis cliquez trois fois sur le bouton principal dans l'app.";
 
 /* Toggle row title in Settings > Display (sub-setting of Kiosk Mode). */
 "settings.section.wake_on_touch.title" = "Réveil au toucher";
 
 /* Help paragraph under the "Wake on Touch" toggle in Settings. */
-"settings.section.wake_on_touch.help" = "Atténue l'écran après 60 secondes d'inactivité. Touchez n'importe où pour le réveiller.";
+"settings.section.wake_on_touch.help" = "Atténue l'écran après une période d'inactivité. Touchez n'importe où pour le réveiller.";
+
+/* Row title in Settings > Display, above the picker for how long Wake on Touch waits before dimming. */
+"settings.wake_dim.delay.title" = "Atténuer après";
+
+/* Segmented control option, Settings "Dim After" picker. Short label. %1$ld is a number of seconds. */
+"format.wake_dim.seconds" = "%1$ld s";
+
+/* Segmented control option, Settings "Dim After" picker. Short label. %1$ld is a number of minutes. */
+"format.wake_dim.minutes" = "%1$ld min";
+
+/* Row title in Settings > Display, above the slider for the screen brightness while Wake on Touch has dimmed the screen. */
+"settings.wake_dim.level.title" = "Luminosité atténuée";
+
+/* Help paragraph under the "Dimmed Brightness" slider in Settings. */
+"settings.wake_dim.level.help" = "À 0 %, l'écran devient aussi sombre que possible. Les niveaux supérieurs gardent le tableau de bord lisible. L'atténuation ne rend jamais l'écran plus lumineux.";
 
 /* Toggle row title in Settings > Display. */
 "settings.section.swipe_views.title" = "Balayer entre les vues";

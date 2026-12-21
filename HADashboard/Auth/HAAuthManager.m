@@ -20,6 +20,9 @@ static NSString *const kCurrentUserIdKey = @"ha_current_user_id";
 static NSString *const kDefaultDashboardViewKey = @"__default__";
 static NSString *const kKioskModeKey         = @"ha_kiosk_mode";
 static NSString *const kProximityWakeKey     = @"ha_proximity_wake";
+static NSString *const kProximityWakeDimDelayKey = @"ha_proximity_wake_dim_delay";
+static NSString *const kProximityWakeDimLevelKey = @"ha_proximity_wake_dim_level";
+static const NSTimeInterval kDefaultProximityWakeDimDelay = 60.0;
 static NSString *const kDemoModeKey      = @"ha_demo_mode";
 static NSString *const kAutoReloadDashboardKey = @"ha_auto_reload_dashboard";
 static NSString *const kSwipeBetweenViewsKey = @"ha_swipe_between_views";
@@ -66,6 +69,9 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
         _selectedDashboardPath = [[NSUserDefaults standardUserDefaults] stringForKey:kSelectedDashboardKey];
         _kioskMode = [[NSUserDefaults standardUserDefaults] boolForKey:kKioskModeKey];
         _proximityWakeEnabled = [[NSUserDefaults standardUserDefaults] boolForKey:kProximityWakeKey];
+        NSTimeInterval dimDelay = [[NSUserDefaults standardUserDefaults] doubleForKey:kProximityWakeDimDelayKey];
+        _proximityWakeDimDelay = dimDelay > 0 ? dimDelay : kDefaultProximityWakeDimDelay;
+        _proximityWakeDimLevel = MIN(MAX([[NSUserDefaults standardUserDefaults] doubleForKey:kProximityWakeDimLevelKey], 0.0), 1.0);
         _demoMode = [[NSUserDefaults standardUserDefaults] boolForKey:kDemoModeKey];
         // Default to YES when key hasn't been explicitly set
         if ([[NSUserDefaults standardUserDefaults] objectForKey:kAutoReloadDashboardKey] != nil) {
@@ -373,6 +379,18 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kProximityWakeKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
     [[NSNotificationCenter defaultCenter] postNotificationName:HAAuthManagerDidUpdateNotification object:self];
+}
+
+- (void)setProximityWakeDimDelay:(NSTimeInterval)delay {
+    _proximityWakeDimDelay = delay > 0 ? delay : kDefaultProximityWakeDimDelay;
+    [[NSUserDefaults standardUserDefaults] setDouble:_proximityWakeDimDelay forKey:kProximityWakeDimDelayKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+- (void)setProximityWakeDimLevel:(double)level {
+    _proximityWakeDimLevel = MIN(MAX(level, 0.0), 1.0);
+    [[NSUserDefaults standardUserDefaults] setDouble:_proximityWakeDimLevel forKey:kProximityWakeDimLevelKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 - (void)setDemoMode:(BOOL)enabled {
