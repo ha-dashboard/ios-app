@@ -599,6 +599,7 @@
 		6B94941F9235BA0692FFDB2E /* testUnavailableSensor__dark_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = FFC3F9CEABC0E283885E97C6 /* testUnavailableSensor__dark_gradient@2x.png */; };
 		6B96F455BB4F3F95F71499E9 /* HAAuthManagerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */; };
 		7CCAA13FB11D40A59DCD055D /* HAConnectionManagerReconnectTests.m in Sources */ = {isa = PBXBuildFile; fileRef = F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */; };
+		1E8645D73D8A77590FB654A3 /* HAConnectionManagerSessionTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */; };
 		351A4F4634FCB6838A334F8A /* HAKioskToastTests.m in Sources */ = {isa = PBXBuildFile; fileRef = FF3C908FA8746F089715B315 /* HAKioskToastTests.m */; };
 		3DBED1A53AB7000BFEE268F8 /* HAAPIClientAuthRetryTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */; };
 		6BC6300209C05DF9EC75F962 /* LOTAnimationTransitionController.m in Sources */ = {isa = PBXBuildFile; fileRef = CA970B15E1105E953813F71B /* LOTAnimationTransitionController.m */; };
@@ -2413,6 +2414,7 @@
 		A32996F87672A187C4CF188A /* testButtonRowLockLocked_buttonRowLockLocked_light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testButtonRowLockLocked_buttonRowLockLocked_light@2x.png"; sourceTree = "<group>"; };
 		A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAAuthManagerTests.m; sourceTree = "<group>"; };
 		F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAConnectionManagerReconnectTests.m; sourceTree = "<group>"; };
+		045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAConnectionManagerSessionTests.m; sourceTree = "<group>"; };
 		FF3C908FA8746F089715B315 /* HAKioskToastTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAKioskToastTests.m; sourceTree = "<group>"; };
 		32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAAPIClientAuthRetryTests.m; sourceTree = "<group>"; };
 		A345DD3250B3C5096F3E8A4D /* testUpdateTile_default__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testUpdateTile_default__dark_gradient@2x.png"; sourceTree = "<group>"; };
@@ -4626,6 +4628,7 @@
 				A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */,
 				328789DB337D0797BCDCDD9D /* HABaseSnapshotTestCase.h */,
 				F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */,
+				045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */,
 				FF3C908FA8746F089715B315 /* HAKioskToastTests.m */,
 				32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */,
 				CB202B450A9EBD9E273426E3 /* HABaseSnapshotTestCase.m */,
@@ -6127,6 +6130,7 @@
 				6B96F455BB4F3F95F71499E9 /* HAAuthManagerTests.m in Sources */,
 				DA435C75D5CFF7853B085407 /* HABaseSnapshotTestCase.m in Sources */,
 				7CCAA13FB11D40A59DCD055D /* HAConnectionManagerReconnectTests.m in Sources */,
+				1E8645D73D8A77590FB654A3 /* HAConnectionManagerSessionTests.m in Sources */,
 				351A4F4634FCB6838A334F8A /* HAKioskToastTests.m in Sources */,
 				3DBED1A53AB7000BFEE268F8 /* HAAPIClientAuthRetryTests.m in Sources */,
 				0ABD799AC8AFA8C64D8F29E4 /* HACacheTests.m in Sources */,

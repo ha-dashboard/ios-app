@@ -184,6 +184,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     self.apiClient = [[HAAPIClient alloc] initWithBaseURL:auth.restBaseURL token:auth.accessToken];
 
     // Set up WebSocket client
+    [self dropRequestsAndSubscriptions]; // a client being replaced reports no disconnect
     self.wsClient = [[HAWebSocketClient alloc] initWithURL:auth.webSocketURL token:auth.accessToken];
     self.wsClient.delegate = self;
     [self.wsClient connect];
@@ -317,18 +318,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     [self stopReachabilityMonitoring];
     [self.wsClient disconnect];
 
-    // Clear event subscription handlers (subscriptions invalidated on disconnect)
-    [self.eventHandlers removeAllObjects];
-
-    // Fail all pending completion handlers so callers don't hang indefinitely
-    NSDictionary<NSNumber *, void (^)(id, NSError *)> *pending = [self.pendingCompletions copy];
-    [self.pendingCompletions removeAllObjects];
-    NSError *disconnectError = [NSError errorWithDomain:@"HAConnectionManager" code:-3
-        userInfo:@{NSLocalizedDescriptionKey: @"Disconnected"}];
-    for (NSNumber *key in pending) {
-        void (^completion)(id, NSError *) = pending[key];
-        completion(nil, disconnectError);
-    }
+    [self dropRequestsAndSubscriptions];
     self.wsClient = nil;
     self.apiClient = nil;
     self.connected = NO;
@@ -359,6 +349,23 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     self.entityRegistryMessageId = 0;
     self.deviceRegistryMessageId = 0;
     self.floorRegistryMessageId = 0;
+}
+
+/// Forget everything tied to the current socket. Message ids start at 1 again
+/// on the next one, so a handler or completion left behind would receive an
+/// unrelated subscription's events or another command's result.
+- (void)dropRequestsAndSubscriptions {
+    [self.eventHandlers removeAllObjects];
+
+    // Fail pending completion handlers so callers don't hang indefinitely
+    NSDictionary<NSNumber *, void (^)(id, NSError *)> *pending = [self.pendingCompletions copy];
+    [self.pendingCompletions removeAllObjects];
+    NSError *disconnectError = [NSError errorWithDomain:@"HAConnectionManager" code:-3
+        userInfo:@{NSLocalizedDescriptionKey: @"Disconnected"}];
+    for (NSNumber *key in pending) {
+        void (^completion)(id, NSError *) = pending[key];
+        completion(nil, disconnectError);
+    }
 }
 
 - (void)clearEntityStore {
@@ -1172,6 +1179,8 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
            completion:^(id result, NSError *error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
+        // Dropped mid-request: keep the current language; connecting asks again.
+        if (error && !strongSelf.isConnected) return;
 
         NSString *userDataLanguage = nil;
         if ([result isKindOfClass:[NSDictionary class]]) {
@@ -1197,6 +1206,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
                       completion:^(id configResult, NSError *configError) {
             typeof(self) strongSelf2 = weakSelf;
             if (!strongSelf2) return;
+            if (configError && !strongSelf2.isConnected) return;
 
             NSString *configLanguage = nil;
             if ([configResult isKindOfClass:[NSDictionary class]]) {
@@ -1614,6 +1624,9 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     HALogW(@"conn", @"WebSocket disconnected: %@", error);
 
     self.connected = NO;
+    // A late report from a client that was already replaced must not drop the
+    // new client's requests.
+    if (client == self.wsClient) [self dropRequestsAndSubscriptions];
 
     [self.delegate connectionManager:self didDisconnectWithError:error];
     [[NSNotificationCenter defaultCenter]
