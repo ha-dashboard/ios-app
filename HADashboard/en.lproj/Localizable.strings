@@ -68,14 +68,35 @@
 /* Toggle row title in Settings > Display. */
 "settings.section.kiosk_mode.title" = "Kiosk Mode";
 
-/* Help paragraph under the "Kiosk Mode" toggle in Settings. Two paragraphs, can wrap. */
-"settings.section.kiosk_mode.help" = "Hides navigation bar and prevents screen sleep. Triple-tap the top of the screen to temporarily show controls.\n\nFor full lockdown, enable Guided Access in iPad Settings → Accessibility → Guided Access, then triple-click the Home button while in the app.";
+/* Help paragraph under the "Kiosk Mode" toggle in Settings. Three paragraphs, can wrap. */
+"settings.section.kiosk_mode.help" = "Hides navigation bar and prevents screen sleep. Triple-tap the top of the screen to temporarily show controls.\n\nKiosk Mode does not dim the screen by itself: turn on Wake on Touch for that. While an app keeps the device awake its backlight cannot switch off completely, so a dimmed screen may still glow and use some battery.\n\nFor full lockdown, enable Guided Access in iPad Settings → Accessibility → Guided Access, then triple-click the Home button while in the app.";
 
 /* Toggle row title in Settings > Display (sub-setting of Kiosk Mode). */
 "settings.section.wake_on_touch.title" = "Wake on Touch";
 
 /* Help paragraph under the "Wake on Touch" toggle in Settings. */
-"settings.section.wake_on_touch.help" = "Dims the screen after 60 seconds of inactivity. Touch anywhere to wake.";
+"settings.section.wake_on_touch.help" = "Dims the screen after a period of inactivity. Touch anywhere to wake.";
+
+/* Row title in Settings > Display, above the picker for how long Wake on Touch waits before dimming. */
+"settings.wake_dim.delay.title" = "Dim After";
+
+/* Segmented control option, Settings "Dim After" picker. Short label. %1$ld is a number of seconds. */
+"format.wake_dim.seconds" = "%1$ld s";
+
+/* Segmented control option, Settings "Dim After" picker. Short label. %1$ld is a number of minutes. */
+"format.wake_dim.minutes" = "%1$ld min";
+
+/* Row title in Settings > Display, above the slider for the screen brightness while Wake on Touch has dimmed the screen. */
+"settings.wake_dim.level.title" = "Dimmed Brightness";
+
+/* Help paragraph under the "Dimmed Brightness" slider in Settings. */
+"settings.wake_dim.level.help" = "At 0% the screen goes as dark as it can. Higher levels keep the dashboard readable. Dimming never makes the screen brighter.";
+
+/* Toggle row title in Settings > Display. */
+"settings.section.swipe_views.title" = "Swipe Between Views";
+
+/* Help paragraph under the "Swipe Between Views" toggle in Settings. A view is one tab of a dashboard. */
+"settings.section.swipe_views.help" = "Swipe left or right on the dashboard to change view. Also works in kiosk mode.";
 
 /* Toggle row title in Settings > Display. */
 "settings.section.demo_mode.title" = "Demo Mode";

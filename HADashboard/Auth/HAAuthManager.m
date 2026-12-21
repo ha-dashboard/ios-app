@@ -16,11 +16,16 @@ static NSString *const kRefreshTokenKey  = @"ha_refresh_token";
 static NSString *const kTokenExpiryKey   = @"ha_token_expiry";
 static NSString *const kSelectedDashboardKey = @"ha_selected_dashboard";
 static NSString *const kLastSelectedViewsKey = @"ha_last_selected_views";
+static NSString *const kCurrentUserIdKey = @"ha_current_user_id";
 static NSString *const kDefaultDashboardViewKey = @"__default__";
 static NSString *const kKioskModeKey         = @"ha_kiosk_mode";
 static NSString *const kProximityWakeKey     = @"ha_proximity_wake";
+static NSString *const kProximityWakeDimDelayKey = @"ha_proximity_wake_dim_delay";
+static NSString *const kProximityWakeDimLevelKey = @"ha_proximity_wake_dim_level";
+static const NSTimeInterval kDefaultProximityWakeDimDelay = 60.0;
 static NSString *const kDemoModeKey      = @"ha_demo_mode";
 static NSString *const kAutoReloadDashboardKey = @"ha_auto_reload_dashboard";
+static NSString *const kSwipeBetweenViewsKey = @"ha_swipe_between_views";
 static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
 
 @interface HAAuthManager ()
@@ -33,6 +38,7 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
 @property (nonatomic, assign, readwrite, getter=isKioskMode) BOOL kioskMode;
 @property (nonatomic, assign, readwrite, getter=isDemoMode) BOOL demoMode;
 @property (nonatomic, assign, readwrite) BOOL autoReloadDashboard;
+@property (nonatomic, assign, readwrite) BOOL swipeBetweenViews;
 @property (nonatomic, assign, readwrite) BOOL cameraGlobalMute;
 @property (nonatomic, strong) NSTimer *refreshTimer;
 @property (nonatomic, strong) NSMutableArray<void (^)(BOOL, NSError *)> *pendingRefreshCompletions;
@@ -63,12 +69,20 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
         _selectedDashboardPath = [[NSUserDefaults standardUserDefaults] stringForKey:kSelectedDashboardKey];
         _kioskMode = [[NSUserDefaults standardUserDefaults] boolForKey:kKioskModeKey];
         _proximityWakeEnabled = [[NSUserDefaults standardUserDefaults] boolForKey:kProximityWakeKey];
+        NSTimeInterval dimDelay = [[NSUserDefaults standardUserDefaults] doubleForKey:kProximityWakeDimDelayKey];
+        _proximityWakeDimDelay = dimDelay > 0 ? dimDelay : kDefaultProximityWakeDimDelay;
+        _proximityWakeDimLevel = MIN(MAX([[NSUserDefaults standardUserDefaults] doubleForKey:kProximityWakeDimLevelKey], 0.0), 1.0);
         _demoMode = [[NSUserDefaults standardUserDefaults] boolForKey:kDemoModeKey];
         // Default to YES when key hasn't been explicitly set
         if ([[NSUserDefaults standardUserDefaults] objectForKey:kAutoReloadDashboardKey] != nil) {
             _autoReloadDashboard = [[NSUserDefaults standardUserDefaults] boolForKey:kAutoReloadDashboardKey];
         } else {
             _autoReloadDashboard = YES;
+        }
+        if ([[NSUserDefaults standardUserDefaults] objectForKey:kSwipeBetweenViewsKey] != nil) {
+            _swipeBetweenViews = [[NSUserDefaults standardUserDefaults] boolForKey:kSwipeBetweenViewsKey];
+        } else {
+            _swipeBetweenViews = YES;
         }
         // Camera mute: default YES (muted) when never configured
         if ([[NSUserDefaults standardUserDefaults] objectForKey:kCameraGlobalMuteKey] != nil) {
@@ -122,6 +136,7 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
 
 - (void)saveServerURL:(NSString *)url token:(NSString *)token {
     [self invalidatePendingTokenRefreshes];
+    [self saveCurrentUserId:nil]; // may be a different account
     NSString *normalizedURL = [HAAuthManager normalizedURL:url];
 
     [HAKeychainHelper setString:normalizedURL forKey:kServerURLKey];
@@ -149,6 +164,7 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
                 refreshToken:(NSString *)refreshToken
                    expiresIn:(NSTimeInterval)expiresIn {
     [self invalidatePendingTokenRefreshes];
+    [self saveCurrentUserId:nil]; // may be a different account
     NSString *normalizedURL = [HAAuthManager normalizedURL:serverURL];
     NSDate *expiry = [NSDate dateWithTimeIntervalSinceNow:expiresIn];
 
@@ -339,6 +355,18 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
     return all[key];
 }
 
+- (NSString *)currentUserId {
+    return [[NSUserDefaults standardUserDefaults] stringForKey:kCurrentUserIdKey];
+}
+
+- (void)saveCurrentUserId:(NSString *)userId {
+    if (userId.length > 0) {
+        [[NSUserDefaults standardUserDefaults] setObject:userId forKey:kCurrentUserIdKey];
+    } else {
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:kCurrentUserIdKey];
+    }
+}
+
 - (void)setKioskMode:(BOOL)enabled {
     _kioskMode = enabled;
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kKioskModeKey];
@@ -353,11 +381,29 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
     [[NSNotificationCenter defaultCenter] postNotificationName:HAAuthManagerDidUpdateNotification object:self];
 }
 
+- (void)setProximityWakeDimDelay:(NSTimeInterval)delay {
+    _proximityWakeDimDelay = delay > 0 ? delay : kDefaultProximityWakeDimDelay;
+    [[NSUserDefaults standardUserDefaults] setDouble:_proximityWakeDimDelay forKey:kProximityWakeDimDelayKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+- (void)setProximityWakeDimLevel:(double)level {
+    _proximityWakeDimLevel = MIN(MAX(level, 0.0), 1.0);
+    [[NSUserDefaults standardUserDefaults] setDouble:_proximityWakeDimLevel forKey:kProximityWakeDimLevelKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
 - (void)setDemoMode:(BOOL)enabled {
     _demoMode = enabled;
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kDemoModeKey];
     [[NSUserDefaults standardUserDefaults] synchronize];
     [[NSNotificationCenter defaultCenter] postNotificationName:HAAuthManagerDidUpdateNotification object:self];
+}
+
+- (void)setSwipeBetweenViews:(BOOL)enabled {
+    _swipeBetweenViews = enabled;
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kSwipeBetweenViewsKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 - (void)setAutoReloadDashboard:(BOOL)enabled {
@@ -403,6 +449,7 @@ static NSString *const kCameraGlobalMuteKey = @"HACameraGlobalMute";
     self.proximityWakeEnabled = NO;
     self.demoMode = NO;
     self.autoReloadDashboard = YES;
+    self.swipeBetweenViews = YES;
     self.cameraGlobalMute = YES;
 
     [self.refreshTimer invalidate];

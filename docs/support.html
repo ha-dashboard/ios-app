@@ -184,6 +184,14 @@
     <h2>Common Questions</h2>
 
     <div class="faq">
+      <h3 id="older-devices">How do I install HA Dash on iOS 9&ndash;14?</h3>
+      <p>New App Store versions need iOS 15 or later. On iOS 9.3.3&ndash;14, use the first option that fits your device:</p>
+      <ol>
+        <li><strong>Not jailbroken:</strong> install 1.2.5 from the App Store and accept the offer of the last compatible version. It does not have later fixes or features. If the App Store does not offer it, get HA Dash on a newer device with the same Apple ID first, then look in your purchased apps on the older device.</li>
+        <li><strong>Jailbroken:</strong> install the <a href="https://github.com/ha-dashboard/ios-app/releases/latest/download/HADashboard-universal.ipa">universal IPA</a> from the latest release with AppSync Unified. AppSync must be active: if installs fail after you re-run the jailbreak, reinstall AppSync and try again. <a href="https://ios.cfw.guide/" rel="noopener">ios.cfw.guide</a> covers jailbreaks, including Carbon and Phoenix for 32-bit devices on iOS 9. Jailbreaking is at your own risk.</li>
+        <li><strong>Sideloading with a free Apple ID</strong> (Sideloadly and similar tools): on <strong>iOS 9</strong> this does not work at the moment. The app installs, but <strong>Verify App</strong> then fails and says an internet connection is required, so the app will not open. Other apps have the same problem. The cause is in Apple's developer check on iOS 9, not in HA Dash, and we know of no workaround. On <strong>iOS 10&ndash;14</strong> you can try a tool such as <a href="https://sideloadly.io" rel="noopener">Sideloadly</a>. We have not tested this. The app must be re-signed every 7 days.</li>
+      </ol>
+
       <h3>How do I connect to my Home Assistant server?</h3>
       <p>Open the app and tap Settings. Enter your Home Assistant server URL (e.g., <code>http://homeassistant.local:8123</code>). Use trusted-network access when your Home Assistant configuration permits this device, paste a long-lived access token, or log in through OAuth.</p>
 
@@ -197,12 +205,12 @@
       <p>Yes. The app includes a Demo Mode with three built-in sample dashboards. Open the app and select Demo Mode from the connection screen.</p>
 
       <h3>Can a Home Assistant automation wake my kiosk dashboard?</h3>
-      <p>Yes. In Settings, enable <strong>Register with Home Assistant</strong>, then enable both Kiosk Mode and Wake on Touch. Call the generated <code>notify.mobile_app_&lt;device&gt;</code> action with <code>message: command_screen_on</code>. This wakes the app’s dimmed dashboard and restarts its one-minute wake timer. It works while HA Dashboard remains open in kiosk mode; it cannot unlock or launch a backgrounded iPad.</p>
+      <p>Yes. In Settings, enable <strong>Register with Home Assistant</strong>, then enable both Kiosk Mode and Wake on Touch. Call the generated <code>notify.mobile_app_&lt;device&gt;</code> action with <code>message: command_screen_on</code>. This wakes the app’s dimmed dashboard and restarts its dim timer. It works while HA Dashboard remains open in kiosk mode; it cannot unlock or launch a backgrounded iPad.</p>
 
       <h3>Which Home Assistant remote commands are supported?</h3>
       <p>Commands use the generated <code>notify.mobile_app_&lt;device&gt;</code> action and Home Assistant's local WebSocket push channel. HA Dashboard must be open, connected, and registered. There is no developer cloud-push fallback, and commands cannot unlock a device or launch the app from the background.</p>
       <ul>
-        <li><code>command_screen_on</code> and <code>command_screen_off</code> wake or dim the display. With Kiosk Mode and Wake on Touch enabled, screen-on restarts the one-minute timer.</li>
+        <li><code>command_screen_on</code> and <code>command_screen_off</code> wake or dim the display. With Kiosk Mode and Wake on Touch enabled, screen-on restarts the dim timer (one minute by default; change it with Dim After in Settings), and screen-off always goes fully dark, whatever Dimmed Brightness is set to.</li>
         <li><code>command_screen_brightness_level</code> uses <code>data.command</code> from <code>0</code> to <code>255</code>. The custom <code>set_brightness</code> command accepts percentage <code>data.level</code> or byte-scale <code>data.brightness</code>.</li>
         <li><code>switch_dashboard</code> uses <code>data.dashboard</code>; <code>switch_view</code> or <code>command_navigate</code> uses <code>data.path</code>, <code>data.view</code>, or numeric <code>data.index</code>.</li>
         <li><code>set_theme</code> uses <code>data.mode</code> (<code>auto</code>, <code>dark</code>, or <code>light</code>); <code>set_gradient</code> accepts a preset, two custom hex colours, or <code>data.enabled: false</code>.</li>

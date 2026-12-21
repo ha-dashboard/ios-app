@@ -7,7 +7,10 @@
 #import "HANotificationPresenter.h"
 #import "HATheme.h"
 #import "HAAuthManager.h"
+#import "HAAppDelegate.h"
 #import "HAProximityWakeController.h"
+#import "HASettingsViewController.h"
+#import <objc/runtime.h>
 
 #pragma mark - HADeviceRegistration Tests
 
@@ -262,14 +265,27 @@
 
 @interface HAProximityWakeController (TestAccess)
 - (void)dim;
-@property (nonatomic, readonly) BOOL sleeping;
 @property (nonatomic, readonly) CGFloat savedBrightness;
 @property (nonatomic, strong, readonly) UIView *sleepOverlay;
+@property (nonatomic, strong, readonly) NSTimer *idleTimer;
++ (CGFloat)screenBrightness;
++ (void)setScreenBrightness:(CGFloat)brightness;
+@end
+
+/// Brightness is a no-op on the simulator, so stand in for the screen.
+static CGFloat sFakeBrightness;
+@interface HAFakeScreenWakeController : HAProximityWakeController
+@end
+@implementation HAFakeScreenWakeController
++ (CGFloat)screenBrightness { return sFakeBrightness; }
++ (void)setScreenBrightness:(CGFloat)brightness { sFakeBrightness = brightness; }
 @end
 
 @interface HAProximityWakeControllerTests : XCTestCase
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) HAProximityWakeController *controller;
+@property (nonatomic, assign) NSTimeInterval oldDelay;
+@property (nonatomic, assign) double oldLevel;
 @end
 
 @implementation HAProximityWakeControllerTests
@@ -277,7 +293,12 @@
 - (void)setUp {
     [super setUp];
     self.window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 320, 480)];
-    self.controller = [[HAProximityWakeController alloc] initWithWindow:self.window];
+    sFakeBrightness = 0.6;
+    self.oldDelay = [HAAuthManager sharedManager].proximityWakeDimDelay;
+    self.oldLevel = [HAAuthManager sharedManager].proximityWakeDimLevel;
+    [[HAAuthManager sharedManager] setProximityWakeDimDelay:60];
+    [[HAAuthManager sharedManager] setProximityWakeDimLevel:0];
+    self.controller = [[HAFakeScreenWakeController alloc] initWithWindow:self.window];
     [self.controller start];
 }
 
@@ -285,6 +306,9 @@
     [self.controller stop];
     self.controller = nil;
     self.window = nil;
+    [[HAAuthManager sharedManager] setProximityWakeDimDelay:self.oldDelay];
+    [[HAAuthManager sharedManager] setProximityWakeDimLevel:self.oldLevel];
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim]; // clears any leftover stored level
     [super tearDown];
 }
 
@@ -318,6 +342,278 @@
     XCTAssertTrue(self.controller.sleeping);
     XCTAssertNotNil(self.controller.sleepOverlay);
     XCTAssertTrue(self.controller.sleepOverlay.userInteractionEnabled);
+}
+
+- (void)testWakeRestoresTheBrightnessFromBeforeTheDim {
+    [self.controller dim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
+
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAWindowUserDidInteractNotification object:self];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.6, 0.001);
+}
+
+/// Simulates the process dying while dimmed: the controller goes away without
+/// waking, and only what was persisted survives.
+- (void)abandonControllerWhileDimmed {
+    [[NSNotificationCenter defaultCenter] removeObserver:self.controller];
+    self.controller = nil;
+}
+
+- (void)testLaunchRestoresBrightnessAfterAnInterruptedIdleDim {
+    [self.controller dim];
+    [self abandonControllerWhileDimmed];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.6, 0.001);
+}
+
+- (void)testLaunchRestoresTheRemoteLevelSetDuringRemoteSleep {
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAProximityWakeSleepNotification object:self];
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAProximityWakeSetBrightnessNotification
+                      object:self
+                    userInfo:@{@"brightness": @0.8}];
+    [self abandonControllerWhileDimmed];
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.8, 0.001);
+}
+
+/// Launch itself is too early: iOS ignores brightness changes until the app is
+/// active, so the shared foreground path has to do the restore.
+- (void)testBecomingActiveConsumesTheStoredLevel {
+    [self.controller dim];
+    [self abandonControllerWhileDimmed];
+    XCTAssertNotNil([[NSUserDefaults standardUserDefaults] objectForKey:@"ha_pre_dim_brightness"]);
+
+    [(HAAppDelegate *)[UIApplication sharedApplication].delegate resumeForegroundServices];
+    XCTAssertNil([[NSUserDefaults standardUserDefaults] objectForKey:@"ha_pre_dim_brightness"]);
+}
+
+- (void)testLaunchLeavesBrightnessAloneAfterANormalWake {
+    [self.controller dim];
+    [self.controller stop];
+    sFakeBrightness = 0.2; // the user turns it down afterwards
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.2, 0.001);
+}
+
+- (void)testLaunchNeverLowersBrightnessTheUserHasTurnedUp {
+    [self.controller dim];
+    [self abandonControllerWhileDimmed];
+    sFakeBrightness = 0.9;
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.9, 0.001);
+}
+
+- (void)testLaunchIgnoresAStoredLevelThatWouldLeaveTheScreenDark {
+    sFakeBrightness = 0.01;
+    [self.controller dim];
+    [self abandonControllerWhileDimmed];
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
+}
+
+@end
+
+@implementation HAProximityWakeControllerTests (DimSettings)
+
+- (void)testDefaultDimIsFullyDark {
+    [self.controller dim];
+    XCTAssertEqualObjects(self.controller.sleepOverlay.backgroundColor, [UIColor blackColor]);
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
+}
+
+- (void)testPartialDimKeepsTheDashboardVisibleButStillAbsorbsTheWakingTouch {
+    [[HAAuthManager sharedManager] setProximityWakeDimLevel:0.25];
+    [self.controller dim];
+
+    XCTAssertTrue(self.controller.isSleeping);
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.25, 0.001);
+    XCTAssertEqualObjects(self.controller.sleepOverlay.backgroundColor, [UIColor clearColor]);
+    self.window.hidden = NO; // hidden windows never hit-test
+    XCTAssertEqual([self.window hitTest:CGPointMake(100, 100) withEvent:nil], self.controller.sleepOverlay);
+
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAWindowUserDidInteractNotification object:self];
+    XCTAssertFalse(self.controller.isSleeping);
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.6, 0.001);
+}
+
+- (void)testDimNeverMakesTheScreenBrighter {
+    [[HAAuthManager sharedManager] setProximityWakeDimLevel:0.9];
+    [self.controller dim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.6, 0.001);
+}
+
+- (void)testRemoteSleepIgnoresTheDimLevel {
+    [[HAAuthManager sharedManager] setProximityWakeDimLevel:0.25];
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAProximityWakeSleepNotification object:self];
+    XCTAssertEqualObjects(self.controller.sleepOverlay.backgroundColor, [UIColor blackColor]);
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
+}
+
+- (void)testRemoteSleepDeepensAPartialDimAndStillWakesToTheOriginalLevel {
+    [[HAAuthManager sharedManager] setProximityWakeDimLevel:0.25];
+    [self.controller dim];
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAProximityWakeSleepNotification object:self];
+    XCTAssertEqualObjects(self.controller.sleepOverlay.backgroundColor, [UIColor blackColor]);
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
+
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAWindowUserDidInteractNotification object:self];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.6, 0.001);
+}
+
+- (void)testIdleTimerUsesTheChosenDelay {
+    XCTAssertEqualWithAccuracy(self.controller.idleTimer.fireDate.timeIntervalSinceNow, 60, 5);
+    [[HAAuthManager sharedManager] setProximityWakeDimDelay:300];
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAWindowUserDidInteractNotification object:self];
+    XCTAssertEqualWithAccuracy(self.controller.idleTimer.fireDate.timeIntervalSinceNow, 300, 5);
+}
+
+- (void)testDimSettingsClampAndPersistWithoutPostingAnAuthUpdate {
+    __block NSUInteger posts = 0;
+    id observer = [[NSNotificationCenter defaultCenter]
+        addObserverForName:HAAuthManagerDidUpdateNotification object:nil queue:nil
+                usingBlock:^(NSNotification *note) { posts++; }];
+    HAAuthManager *auth = [HAAuthManager sharedManager];
+    [auth setProximityWakeDimLevel:1.5];
+    XCTAssertEqual(auth.proximityWakeDimLevel, 1.0);
+    [auth setProximityWakeDimLevel:-1];
+    XCTAssertEqual(auth.proximityWakeDimLevel, 0.0);
+    [auth setProximityWakeDimDelay:0];
+    XCTAssertEqual(auth.proximityWakeDimDelay, 60.0);
+    [auth setProximityWakeDimDelay:120];
+    [auth setProximityWakeDimLevel:0.4];
+    [[NSNotificationCenter defaultCenter] removeObserver:observer];
+    XCTAssertEqual(posts, 0u);
+
+    HAAuthManager *relaunched = [[HAAuthManager alloc] init];
+    XCTAssertEqual(relaunched.proximityWakeDimDelay, 120.0);
+    XCTAssertEqualWithAccuracy(relaunched.proximityWakeDimLevel, 0.4, 0.001);
+}
+
+@end
+
+#pragma mark - Wake on Touch settings rows
+
+@interface HASettingsViewController (WakeDimTestAccess)
+@property (nonatomic, strong, readonly) UISwitch *kioskSwitch;
+@property (nonatomic, strong, readonly) UISwitch *proximityWakeSwitch;
+@property (nonatomic, strong, readonly) UISegmentedControl *wakeDimDelaySegment;
+@property (nonatomic, strong, readonly) UISlider *wakeDimLevelSlider;
+@property (nonatomic, strong, readonly) UILabel *wakeDimLevelValueLabel;
+- (void)kioskSwitchToggled:(UISwitch *)sender;
+@end
+
+@interface HAWakeDimSettingsTests : XCTestCase
+@end
+
+@implementation HAWakeDimSettingsTests
+
+- (void)testRowsFollowWakeOnTouchAndSaveTheirValues {
+    HAAuthManager *auth = [HAAuthManager sharedManager];
+    BOOL oldKiosk = auth.isKioskMode, oldWake = auth.proximityWakeEnabled;
+    NSTimeInterval oldDelay = auth.proximityWakeDimDelay;
+    double oldLevel = auth.proximityWakeDimLevel;
+    [auth setKioskMode:YES];
+    [auth setProximityWakeEnabled:YES];
+    [auth setProximityWakeDimDelay:60];
+    [auth setProximityWakeDimLevel:0];
+
+    HASettingsViewController *settings = [[HASettingsViewController alloc] init];
+    [settings loadViewIfNeeded];
+    XCTAssertTrue(settings.wakeDimDelaySegment.enabled);
+    XCTAssertEqual(settings.wakeDimDelaySegment.selectedSegmentIndex, 1);
+    XCTAssertEqualObjects(settings.wakeDimLevelValueLabel.text, @"0%");
+
+    settings.wakeDimDelaySegment.selectedSegmentIndex = 3;
+    [settings.wakeDimDelaySegment sendActionsForControlEvents:UIControlEventValueChanged];
+    XCTAssertEqual(auth.proximityWakeDimDelay, 300.0);
+
+    settings.wakeDimLevelSlider.value = 0.254f;
+    [settings.wakeDimLevelSlider sendActionsForControlEvents:UIControlEventTouchUpInside];
+    XCTAssertEqualWithAccuracy(auth.proximityWakeDimLevel, 0.25, 0.0001);
+
+    // Turning kiosk mode off also turns wake on touch off.
+    settings.kioskSwitch.on = NO;
+    [settings kioskSwitchToggled:settings.kioskSwitch];
+    XCTAssertFalse(settings.wakeDimDelaySegment.enabled);
+    XCTAssertFalse(settings.wakeDimLevelSlider.enabled);
+
+    [auth setKioskMode:oldKiosk];
+    [auth setProximityWakeEnabled:oldWake];
+    [auth setProximityWakeDimDelay:oldDelay];
+    [auth setProximityWakeDimLevel:oldLevel];
+}
+
+@end
+
+#pragma mark - HAThemeAwareWindow Tests
+
+/// Minimal touch/event doubles: UIKit offers no public way to build either.
+@interface HATouchBeganStub : UITouch
+@end
+@implementation HATouchBeganStub
+- (UITouchPhase)phase { return UITouchPhaseBegan; }
+@end
+
+@interface HATouchEventStub : UIEvent
+@property (nonatomic, strong) NSSet<UITouch *> *stubTouches;
+@end
+@implementation HATouchEventStub
+- (UIEventType)type { return UIEventTypeTouches; }
+- (NSSet<UITouch *> *)allTouches { return self.stubTouches; }
+@end
+
+@interface HAThemeAwareWindowTests : XCTestCase
+@end
+
+@implementation HAThemeAwareWindowTests
+
+/// Issue #35: Wake on Touch only works when the window that the launch path
+/// really creates reports touches. Use the hosted app's own window, not a
+/// window built by the test, so a scene delegate regression is caught.
+- (UIWindow *)hostedAppWindow {
+    return [UIApplication sharedApplication].delegate.window;
+}
+
+- (void)testLaunchPathCreatesTheTouchReportingWindow {
+    XCTAssertNotNil([self hostedAppWindow]);
+    XCTAssertTrue([[self hostedAppWindow] isKindOfClass:[HAThemeAwareWindow class]],
+                  @"Launch created %@", [[self hostedAppWindow] class]);
+}
+
+- (void)testTouchBeganThroughTheAppWindowPostsUserInteraction {
+    HATouchEventStub *event = [[HATouchEventStub alloc] init];
+    event.stubTouches = [NSSet setWithObject:[[HATouchBeganStub alloc] init]];
+
+    __block NSUInteger posts = 0;
+    id observer = [[NSNotificationCenter defaultCenter]
+        addObserverForName:HAWindowUserDidInteractNotification object:nil queue:nil
+                usingBlock:^(NSNotification *note) { posts++; }];
+
+    // UIKit's own sendEvent: cannot process stub events, so replace only that
+    // base implementation while the app's window class handles the event.
+    Method baseSendEvent = class_getInstanceMethod([UIWindow class], @selector(sendEvent:));
+    IMP noOp = imp_implementationWithBlock(^(UIWindow *window, UIEvent *e) {});
+    IMP original = method_setImplementation(baseSendEvent, noOp);
+    [[self hostedAppWindow] sendEvent:event];
+    method_setImplementation(baseSendEvent, original);
+    imp_removeBlock(noOp);
+
+    [[NSNotificationCenter defaultCenter] removeObserver:observer];
+    XCTAssertEqual(posts, 1u);
 }
 
 @end

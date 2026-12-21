@@ -12,8 +12,8 @@ extern NSString *const HAConnectionManagerDidReceiveAllStatesNotification;    //
 extern NSString *const HAConnectionManagerDidReceiveLovelaceNotification;     // userInfo: @{@"dashboard": HALovelaceDashboard}
 extern NSString *const HAConnectionManagerDidReceiveDashboardListNotification; // userInfo: @{@"dashboards": NSArray}
 extern NSString *const HAConnectionManagerDidReceiveRegistriesNotification;    // userInfo: nil (registries ready)
+extern NSString *const HAConnectionManagerCurrentUserDidChangeNotification;    // userInfo: nil (see HAAuthManager currentUserId)
 extern NSString *const HAConnectionManagerHADidStartNotification;              // userInfo: nil (HA fully started, all integrations loaded)
-extern NSString *const HAConnectionManagerDidReceiveCurrentUserNotification;   // userInfo: nil (see currentUserId, currentUserIsAdmin)
 
 /// Code of the error for a command that Home Assistant itself refused, as
 /// opposed to one that a lost connection left unanswered.
@@ -41,16 +41,12 @@ static const NSInteger HAConnectionManagerErrorCommandRefused = -2;
 
 + (instancetype)sharedManager;
 
-/// Home Assistant id of the signed-in user, requested on every connection.
-/// Until the answer arrives this is the id last seen on the same server, if
-/// any, which may be another user's; see currentUserIsKnown.
-@property (nonatomic, copy, readonly) NSString *currentUserId;
-
-/// Whether the signed-in user is an administrator. NO while currentUserIsKnown is NO.
-@property (nonatomic, readonly) BOOL currentUserIsAdmin;
-
-/// YES once Home Assistant has described the user on this connection.
+/// YES once Home Assistant has described the signed-in user on this connection.
+/// Their id is kept in HAAuthManager's currentUserId.
 @property (nonatomic, readonly) BOOL currentUserIsKnown;
+
+/// Whether that user is an administrator. NO while currentUserIsKnown is NO.
+@property (nonatomic, readonly) BOOL currentUserIsAdmin;
 
 /// Load cached entity states and dashboard config from disk into memory.
 /// Call before connect to enable instant launch from cache.

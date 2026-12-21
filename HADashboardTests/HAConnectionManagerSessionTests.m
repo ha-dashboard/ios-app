@@ -2,11 +2,7 @@
 #import "HAConnectionManager.h"
 #import "HAConnectionManager+TestAccess.h"
 #import "HARecordingWebSocketClient.h"
-
-@interface HAConnectionManager (SessionTestAccess)
-@property (nonatomic, copy) NSString *lastConnectedServerURL;
-- (void)restoreCurrentUserForServerURL:(NSString *)serverURL;
-@end
+#import "HAAuthManager.h"
 
 /// State that belongs to one authenticated WebSocket session.
 @interface HAConnectionManagerSessionTests : XCTestCase
@@ -25,6 +21,7 @@
 - (void)tearDown {
     [self.manager cancelReconnect];
     self.manager = nil;
+    [[HAAuthManager sharedManager] saveCurrentUserId:nil];
     self.client = nil;
     [super tearDown];
 }
@@ -114,12 +111,12 @@
 }
 
 - (void)testNonAdministratorIsKnownAndSkipsTheRefusedSubscription {
-    [self expectationForNotification:HAConnectionManagerDidReceiveCurrentUserNotification
+    [self expectationForNotification:HAConnectionManagerCurrentUserDidChangeNotification
                               object:self.manager handler:nil];
     [self connectAsUser:@{@"id": @"abc", @"is_admin": @NO}];
     [self waitForExpectationsWithTimeout:1 handler:nil];
 
-    XCTAssertEqualObjects(self.manager.currentUserId, @"abc");
+    XCTAssertEqualObjects([HAAuthManager sharedManager].currentUserId, @"abc");
     XCTAssertTrue(self.manager.currentUserIsKnown);
     XCTAssertFalse(self.manager.currentUserIsAdmin);
     XCTAssertFalse([self subscribedToStarted]);
@@ -145,19 +142,20 @@
     XCTAssertFalse(self.manager.currentUserIsKnown);
 }
 
-- (void)testUserIdIsRememberedPerServerButNotAsKnown {
-    self.manager.lastConnectedServerURL = @"http://session-test-a";
+/// The id is already stored on a later connection, but the rights are not.
+- (void)testReturningUserIsAskedAboutAgain {
+    [[HAAuthManager sharedManager] saveCurrentUserId:@"abc"];
     [self connectAsUser:@{@"id": @"abc", @"is_admin": @YES}];
+    XCTAssertTrue(self.manager.currentUserIsAdmin);
 
-    HAConnectionManager *relaunched = [[HAConnectionManager alloc] init];
-    [relaunched restoreCurrentUserForServerURL:@"http://session-test-a"];
-    XCTAssertEqualObjects(relaunched.currentUserId, @"abc");
-    XCTAssertFalse(relaunched.currentUserIsKnown);
-    XCTAssertFalse(relaunched.currentUserIsAdmin);
+    [self.manager webSocketClient:self.client didDisconnectWithError:nil];
+    XCTAssertFalse(self.manager.currentUserIsKnown);
+    XCTAssertFalse(self.manager.currentUserIsAdmin);
 
-    [relaunched restoreCurrentUserForServerURL:@"http://session-test-b"];
-    XCTAssertNil(relaunched.currentUserId);
-    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"HACurrentUserIds"];
+    [self replaceClient];
+    [self connectAsUser:@{@"id": @"abc", @"is_admin": @NO}];
+    XCTAssertTrue(self.manager.currentUserIsKnown);
+    XCTAssertFalse([self subscribedToStarted]);
 }
 
 @end

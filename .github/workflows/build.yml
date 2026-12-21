@@ -650,6 +650,8 @@ jobs:
             test "$MINIMUM" = "9.0"
           done
           codesign --verify --deep --strict --verbose=2 "$APP"
+          # codesign accepts a SHA-256-only signature; iOS 9 does not.
+          python3 -I scripts/check_code_digests.py "$BINARY" armv7 arm64
 
       # ── Step 5: Upload only the verified modern archive ─────────────
       - name: Export modern App Store archive (uploads to TestFlight)

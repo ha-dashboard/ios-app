@@ -37,6 +37,16 @@ extern NSString *const HAUnsupportedCardTypeKey;
 /// View-level badges (the view config's "badges" array), normalized by
 /// +[HALovelaceParser normalizedViewBadgeConfigs:]. nil when the view has none.
 @property (nonatomic, copy) NSArray<NSDictionary *> *rawBadges;
+/// HA "subview": reached by navigation only, never listed as a tab.
+@property (nonatomic, assign, getter=isSubview) BOOL subview;
+/// The view config's "visible" option: an NSNumber, an array of
+/// @{@"user": id} dictionaries, or nil. Like HA, it only decides whether the
+/// view is listed as a tab; the view can still be opened by navigation.
+@property (nonatomic, strong) id visible;
+
+/// Whether HA would list this view as a tab for the user. A nil userId means
+/// the user is not known yet, in which case a per-user list does not hide it.
+- (BOOL)isListedForUserId:(NSString *)userId;
 @end
 
 
@@ -49,6 +59,13 @@ extern NSString *const HAUnsupportedCardTypeKey;
 
 /// Get a view by index
 - (HALovelaceView *)viewAtIndex:(NSUInteger)index;
+
+/// Indexes into `views` of the views listed as tabs for the user.
+- (NSIndexSet *)listedViewIndexesForUserId:(NSString *)userId;
+
+/// The listed view after (forward) or before `index`, or NSNotFound at either
+/// end. `index` itself does not have to be listed, e.g. on a subview.
+- (NSUInteger)listedViewIndexFromIndex:(NSUInteger)index forward:(BOOL)forward userId:(NSString *)userId;
 @end
 
 

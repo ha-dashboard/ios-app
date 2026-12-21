@@ -17,7 +17,7 @@ static const NSTimeInterval kFlushInterval = 10.0;
 @property (nonatomic, strong) NSFileHandle *logHandle;
 @property (nonatomic, copy) NSString *logPath;
 @property (nonatomic, copy) NSString *deviceModel;
-@property (nonatomic, assign) BOOL isLightweight; // iPad2/iPad3 class device
+@property (nonatomic, assign, readwrite) BOOL isLightweight;
 @end
 
 @implementation HAPerfMonitor {

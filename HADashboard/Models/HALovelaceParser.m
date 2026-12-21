@@ -53,6 +53,21 @@ static NSInteger HACardFeatureRows(NSUInteger featureCount, NSString *position) 
 #pragma mark - HALovelaceView
 
 @implementation HALovelaceView
+
+// Mirrors hui-root's tab filter: subviews and `visible: false` are hidden, and
+// a list hides the view from every user it does not name.
+- (BOOL)isListedForUserId:(NSString *)userId {
+    if (self.isSubview) return NO;
+    if ([self.visible isKindOfClass:[NSNumber class]]) return [self.visible boolValue];
+    if ([self.visible isKindOfClass:[NSArray class]] && userId.length > 0) {
+        for (id entry in (NSArray *)self.visible) {
+            if ([entry isKindOfClass:[NSDictionary class]] && [entry[@"user"] isEqual:userId]) return YES;
+        }
+        return NO;
+    }
+    return YES;
+}
+
 @end
 
 
@@ -74,6 +89,8 @@ static NSInteger HACardFeatureRows(NSUInteger featureCount, NSString *position) 
                 view.title = HASafeDictString(vd, @"title", [NSString stringWithFormat:HALocalizedString(@"format.lovelace.view_fallback_name", @"Fallback Lovelace view name when the dashboard config does not name a view. %1$lu is the 1-based view number."), (unsigned long)(views.count + 1)]);
                 view.path  = vd[@"path"];
                 view.icon  = vd[@"icon"];
+                view.subview = HASafeDictBool(vd, @"subview", NO);
+                view.visible = vd[@"visible"];
                 // Collect cards from both "cards" (classic) and "sections" (HA 2024+)
                 NSMutableArray *allCards = [NSMutableArray array];
                 NSArray *directCards = HASafeDictArrayOrNil(vd, @"cards");
@@ -132,6 +149,17 @@ static NSInteger HACardFeatureRows(NSUInteger featureCount, NSString *position) 
         }
     }
     return self;
+}
+
+- (NSIndexSet *)listedViewIndexesForUserId:(NSString *)userId {
+    return [self.views indexesOfObjectsPassingTest:^BOOL(HALovelaceView *view, NSUInteger idx, BOOL *stop) {
+        return [view isListedForUserId:userId];
+    }] ?: [NSIndexSet indexSet];
+}
+
+- (NSUInteger)listedViewIndexFromIndex:(NSUInteger)index forward:(BOOL)forward userId:(NSString *)userId {
+    NSIndexSet *listed = [self listedViewIndexesForUserId:userId];
+    return forward ? [listed indexGreaterThanIndex:index] : [listed indexLessThanIndex:index];
 }
 
 - (HALovelaceView *)viewAtIndex:(NSUInteger)index {

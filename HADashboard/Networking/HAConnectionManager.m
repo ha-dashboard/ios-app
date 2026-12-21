@@ -22,10 +22,8 @@ NSString *const HAConnectionManagerDidReceiveAllStatesNotification  = @"HAConnec
 NSString *const HAConnectionManagerDidReceiveLovelaceNotification   = @"HAConnectionManagerDidReceiveLovelace";
 NSString *const HAConnectionManagerDidReceiveDashboardListNotification = @"HAConnectionManagerDidReceiveDashboardList";
 NSString *const HAConnectionManagerDidReceiveRegistriesNotification    = @"HAConnectionManagerDidReceiveRegistries";
+NSString *const HAConnectionManagerCurrentUserDidChangeNotification    = @"HAConnectionManagerCurrentUserDidChange";
 NSString *const HAConnectionManagerHADidStartNotification             = @"HAConnectionManagerHADidStart";
-NSString *const HAConnectionManagerDidReceiveCurrentUserNotification   = @"HAConnectionManagerDidReceiveCurrentUser";
-
-static NSString *const kCurrentUserIdsKey = @"HACurrentUserIds"; // server URL -> user id
 
 // Reconnect backoff: delay doubles each attempt (2, 4, 8, 16s...) until it
 // reaches kReconnectCapInterval, then settles into a jittered steady state
@@ -76,7 +74,6 @@ static const NSTimeInterval kReconnectMaxInterval  = 60.0;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, void (^)(id, NSError *)> *pendingCompletions;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, void (^)(NSDictionary *)> *eventHandlers; // subscriptionId -> handler
 @property (nonatomic, assign, readwrite) BOOL showingCachedData;
-@property (nonatomic, copy, readwrite) NSString *currentUserId;
 @property (nonatomic, assign, readwrite) BOOL currentUserIsAdmin;
 @property (nonatomic, assign, readwrite) BOOL currentUserIsKnown;
 @property (nonatomic, copy) NSString *lastConnectedServerURL; // detect server URL change
@@ -185,7 +182,6 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
         self.lastConnectedServerURL = serverURL;
         [HACacheManager sharedManager].serverURL = serverURL;
     }
-    [self restoreCurrentUserForServerURL:serverURL];
 
     // Set up REST client
     self.apiClient = [[HAAPIClient alloc] initWithBaseURL:auth.restBaseURL token:auth.accessToken];
@@ -205,7 +201,6 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     if (!serverURL) return NO;
     [HACacheManager sharedManager].serverURL = serverURL;
     self.lastConnectedServerURL = serverURL;
-    [self restoreCurrentUserForServerURL:serverURL];
 
     BOOL loaded = NO;
 
@@ -255,7 +250,6 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
 
 - (void)loadDemoData {
     HALogI(@"conn", @"Loading demo data");
-    [self restoreCurrentUserForServerURL:nil];
 
     HADemoDataProvider *demo = [HADemoDataProvider sharedProvider];
 
@@ -364,6 +358,8 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
 /// on the next one, so a handler or completion left behind would receive an
 /// unrelated subscription's events or another command's result.
 - (void)dropRequestsAndSubscriptions {
+    self.currentUserIsAdmin = NO;
+    self.currentUserIsKnown = NO;
     [self.eventHandlers removeAllObjects];
 
     // Fail pending completion handlers so callers don't hang indefinitely
@@ -477,6 +473,36 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     } else {
         HALogW(@"conn", @"Cannot fetch dashboard list — WebSocket not authenticated");
     }
+}
+
+- (void)fetchCurrentUser {
+    __weak typeof(self) weakSelf = self;
+    [self sendCommand:@{@"type": @"auth/current_user"} completion:^(id result, NSError *error) {
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        // The connection dropped; the next one asks again.
+        if (error && error.code != HAConnectionManagerErrorCommandRefused) return;
+
+        NSString *userId = [result isKindOfClass:[NSDictionary class]] ? result[@"id"] : nil;
+        BOOL hasUser = [userId isKindOfClass:[NSString class]] && userId.length > 0;
+        if (hasUser) {
+            strongSelf.currentUserIsAdmin = [result[@"is_admin"] isEqual:@YES];
+            strongSelf.currentUserIsKnown = YES;
+        }
+
+        // Home Assistant refuses this event to other users and logs an error
+        // for each attempt. Without it, cameras still recover on their own
+        // state changes after a restart.
+        if (strongSelf.currentUserIsAdmin || !strongSelf.currentUserIsKnown) {
+            [strongSelf subscribeToHomeAssistantStarted];
+        }
+
+        HAAuthManager *auth = [HAAuthManager sharedManager];
+        if (!hasUser || [userId isEqualToString:auth.currentUserId]) return;
+        [auth saveCurrentUserId:userId];
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:HAConnectionManagerCurrentUserDidChangeNotification object:strongSelf];
+    }];
 }
 
 - (void)fetchLovelaceConfig:(NSString *)urlPath {
@@ -1245,58 +1271,6 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     }];
 }
 
-#pragma mark - Current User
-
-- (void)restoreCurrentUserForServerURL:(NSString *)serverURL {
-    NSDictionary *userIds = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kCurrentUserIdsKey];
-    self.currentUserId = serverURL ? userIds[serverURL] : nil;
-    self.currentUserIsAdmin = NO;
-    self.currentUserIsKnown = NO;
-}
-
-- (void)fetchCurrentUser {
-    self.currentUserIsAdmin = NO;
-    self.currentUserIsKnown = NO;
-    __weak typeof(self) weakSelf = self;
-    [self sendCommand:@{@"type": @"auth/current_user"} completion:^(id result, NSError *error) {
-        typeof(self) strongSelf = weakSelf;
-        if (!strongSelf) return;
-        // The connection dropped; the next one asks again.
-        if (error && error.code != HAConnectionManagerErrorCommandRefused) return;
-
-        NSString *userId = [result isKindOfClass:[NSDictionary class]] ? result[@"id"] : nil;
-        if ([userId isKindOfClass:[NSString class]]) {
-            strongSelf.currentUserId = userId;
-            strongSelf.currentUserIsAdmin = [result[@"is_admin"] isEqual:@YES];
-            strongSelf.currentUserIsKnown = YES;
-            [strongSelf cacheCurrentUserId:userId];
-            [[NSNotificationCenter defaultCenter]
-                postNotificationName:HAConnectionManagerDidReceiveCurrentUserNotification
-                              object:strongSelf];
-        } else {
-            HALogW(@"conn", @"Current user unavailable: %@", error.localizedDescription);
-        }
-
-        // Home Assistant refuses this event to other users and logs an error
-        // for each attempt. Without it, cameras still recover on their own
-        // state changes after a restart.
-        if (strongSelf.currentUserIsAdmin || !strongSelf.currentUserIsKnown) {
-            [strongSelf subscribeToHomeAssistantStarted];
-        }
-    }];
-}
-
-- (void)cacheCurrentUserId:(NSString *)userId {
-    NSString *serverURL = self.lastConnectedServerURL;
-    if (!serverURL) return;
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSMutableDictionary *userIds = [[defaults dictionaryForKey:kCurrentUserIdsKey] mutableCopy]
-        ?: [NSMutableDictionary dictionary];
-    if ([userIds[serverURL] isEqual:userId]) return;
-    userIds[serverURL] = userId;
-    [defaults setObject:userIds forKey:kCurrentUserIdsKey];
-}
-
 /// homeassistant_started fires after all integrations are loaded, signalling
 /// that camera entities are ready.
 - (void)subscribeToHomeAssistantStarted {
@@ -1328,6 +1302,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     // Subscribe to dashboard config changes (for auto-reload)
     [client subscribeToLovelaceUpdates];
 
+    // Before the Lovelace config, whose views can be limited to some users
     [self fetchCurrentUser];
 
     // Fetch available dashboards list
