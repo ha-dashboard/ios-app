@@ -7,7 +7,9 @@
 #import "HANotificationPresenter.h"
 #import "HATheme.h"
 #import "HAAuthManager.h"
+#import "HAAppDelegate.h"
 #import "HAProximityWakeController.h"
+#import <objc/runtime.h>
 
 #pragma mark - HADeviceRegistration Tests
 
@@ -318,6 +320,65 @@
     XCTAssertTrue(self.controller.sleeping);
     XCTAssertNotNil(self.controller.sleepOverlay);
     XCTAssertTrue(self.controller.sleepOverlay.userInteractionEnabled);
+}
+
+@end
+
+#pragma mark - HAThemeAwareWindow Tests
+
+/// Minimal touch/event doubles: UIKit offers no public way to build either.
+@interface HATouchBeganStub : UITouch
+@end
+@implementation HATouchBeganStub
+- (UITouchPhase)phase { return UITouchPhaseBegan; }
+@end
+
+@interface HATouchEventStub : UIEvent
+@property (nonatomic, strong) NSSet<UITouch *> *stubTouches;
+@end
+@implementation HATouchEventStub
+- (UIEventType)type { return UIEventTypeTouches; }
+- (NSSet<UITouch *> *)allTouches { return self.stubTouches; }
+@end
+
+@interface HAThemeAwareWindowTests : XCTestCase
+@end
+
+@implementation HAThemeAwareWindowTests
+
+/// Issue #35: Wake on Touch only works when the window that the launch path
+/// really creates reports touches. Use the hosted app's own window, not a
+/// window built by the test, so a scene delegate regression is caught.
+- (UIWindow *)hostedAppWindow {
+    return [UIApplication sharedApplication].delegate.window;
+}
+
+- (void)testLaunchPathCreatesTheTouchReportingWindow {
+    XCTAssertNotNil([self hostedAppWindow]);
+    XCTAssertTrue([[self hostedAppWindow] isKindOfClass:[HAThemeAwareWindow class]],
+                  @"Launch created %@", [[self hostedAppWindow] class]);
+}
+
+- (void)testTouchBeganThroughTheAppWindowPostsUserInteraction {
+    HATouchEventStub *event = [[HATouchEventStub alloc] init];
+    event.stubTouches = [NSSet setWithObject:[[HATouchBeganStub alloc] init]];
+
+    __block NSUInteger posts = 0;
+    id observer = [[NSNotificationCenter defaultCenter]
+        addObserverForName:HAWindowUserDidInteractNotification object:nil queue:nil
+                usingBlock:^(NSNotification *note) { posts++; }];
+
+    // UIKit's own sendEvent: cannot process stub events, so replace only that
+    // base implementation while the app's window class handles the event.
+    Method baseSendEvent = class_getInstanceMethod([UIWindow class], @selector(sendEvent:));
+    IMP noOp = imp_implementationWithBlock(^(UIWindow *window, UIEvent *e) {});
+    IMP original = method_setImplementation(baseSendEvent, noOp);
+    [[self hostedAppWindow] sendEvent:event];
+    method_setImplementation(baseSendEvent, original);
+    imp_removeBlock(noOp);
+
+    [[NSNotificationCenter defaultCenter] removeObserver:observer];
+    XCTAssertEqual(posts, 1u);
 }
 
 @end
