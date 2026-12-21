@@ -103,6 +103,10 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
 @property (nonatomic, strong) NSMutableSet<NSString *> *pendingMarkdownTemplateStrings;
 @property (nonatomic, assign) BOOL screenshotScheduled;
 @property (nonatomic, strong) HAToastView *kioskToast;
+/// Kiosk setting last applied by -applyKioskMode; NO until the first time.
+@property (nonatomic, assign) BOOL kioskModeApplied;
+/// Set while -applyKioskMode runs for a notification that left kiosk mode as it was.
+@property (nonatomic, assign) BOOL kioskModeUnchanged;
 @property (nonatomic, strong) NSTimer *screenshotTriggerTimer;
 @end
 
@@ -1865,6 +1869,7 @@ static inline NSString *HANormalizeState(id val) {
         [self.proximityWakeController stop];
         self.proximityWakeController = nil;
     }
+    if (self.kioskModeUnchanged) return;
 #if !TARGET_OS_MACCATALYST
     [UIApplication sharedApplication].idleTimerDisabled = kiosk;
 #endif
@@ -1881,7 +1886,11 @@ static inline NSString *HANormalizeState(id val) {
     [self updateCollectionViewTopConstraintForPicker:showPicker];
     [self.view layoutIfNeeded];
 
-    if (kiosk) {
+    // Explain kiosk mode when it starts, not each time the dashboard returns
+    // from Settings: whoever opened Settings already knows the way out.
+    BOOL enteredKiosk = kiosk && !self.kioskModeApplied;
+    self.kioskModeApplied = kiosk;
+    if (enteredKiosk) {
         // Delay slightly so the view hierarchy is fully laid out before
         // computing safe-area insets and animating. Fixes the toast not
         // appearing on iOS 9 devices where viewWillAppear fires before
@@ -1889,7 +1898,7 @@ static inline NSString *HANormalizeState(id val) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [self showKioskToast];
         });
-    } else {
+    } else if (!kiosk) {
         [self dismissKioskToast];
     }
 }
@@ -1940,8 +1949,14 @@ static inline NSString *HANormalizeState(id val) {
     }
 }
 
+/// Posted for token refreshes and many settings, not only for kiosk mode.
+/// Unless kiosk mode itself changed, only re-check wake-on-touch: showing the
+/// toast again made it loop (issue #30), and hiding the navigation bar again
+/// would cut short the 8 s triple-tap window.
 - (void)authDidUpdate:(NSNotification *)notification {
+    self.kioskModeUnchanged = [[HAAuthManager sharedManager] isKioskMode] == self.kioskModeApplied;
     [self applyKioskMode];
+    self.kioskModeUnchanged = NO;
 }
 
 /// Renders an MDI glyph as a template UIImage suitable for UIBarButtonItem.
