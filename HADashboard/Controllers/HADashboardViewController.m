@@ -57,11 +57,6 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
 static const CGFloat kViewSlideDistance = 60.0;
 static const NSTimeInterval kViewSlideDuration = 0.2;
 
-/// Declared here until HAProximityWakeController makes it public.
-@interface HAProximityWakeController (HASleeping)
-- (BOOL)isSleeping;
-@end
-
 typedef NS_ENUM(NSInteger, HAViewSlide) {
     HAViewSlideNone,
     HAViewSlideFromRight, // to the next view
@@ -244,9 +239,8 @@ typedef NS_ENUM(NSInteger, HAViewSlide) {
     __weak typeof(self) weakSelf = self;
     self.viewSwipeController = [[HAViewSwipeController alloc] initWithCollectionView:self.collectionView
         isEnabled:^BOOL {
-            HAProximityWakeController *wake = weakSelf.proximityWakeController;
-            BOOL sleeping = [wake respondsToSelector:@selector(isSleeping)] && [wake isSleeping];
-            return !sleeping && [[HAAuthManager sharedManager] swipeBetweenViews];
+            // The touch that wakes a dimmed screen must not also change view
+            return !weakSelf.proximityWakeController.isSleeping && [[HAAuthManager sharedManager] swipeBetweenViews];
         } onSwipe:^(BOOL forward) {
             [weakSelf showAdjacentViewForward:forward];
         }];
