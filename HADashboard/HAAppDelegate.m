@@ -268,6 +268,10 @@
 }
 
 - (void)resumeForegroundServices {
+    // Undo a dim that was interrupted by a crash, kill or update. This cannot
+    // run during launch: iOS ignores brightness changes until the app is active.
+    [HAProximityWakeController restoreBrightnessAfterInterruptedDim];
+
     if ([[HAAuthManager sharedManager] isConfigured]) {
         [[HAConnectionManager sharedManager] connect];
         [[HADeviceIntegrationManager sharedManager] start];

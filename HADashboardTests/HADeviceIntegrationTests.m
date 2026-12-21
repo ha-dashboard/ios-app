@@ -267,6 +267,17 @@
 @property (nonatomic, readonly) BOOL sleeping;
 @property (nonatomic, readonly) CGFloat savedBrightness;
 @property (nonatomic, strong, readonly) UIView *sleepOverlay;
++ (CGFloat)screenBrightness;
++ (void)setScreenBrightness:(CGFloat)brightness;
+@end
+
+/// Brightness is a no-op on the simulator, so stand in for the screen.
+static CGFloat sFakeBrightness;
+@interface HAFakeScreenWakeController : HAProximityWakeController
+@end
+@implementation HAFakeScreenWakeController
++ (CGFloat)screenBrightness { return sFakeBrightness; }
++ (void)setScreenBrightness:(CGFloat)brightness { sFakeBrightness = brightness; }
 @end
 
 @interface HAProximityWakeControllerTests : XCTestCase
@@ -279,7 +290,8 @@
 - (void)setUp {
     [super setUp];
     self.window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 320, 480)];
-    self.controller = [[HAProximityWakeController alloc] initWithWindow:self.window];
+    sFakeBrightness = 0.6;
+    self.controller = [[HAFakeScreenWakeController alloc] initWithWindow:self.window];
     [self.controller start];
 }
 
@@ -287,6 +299,7 @@
     [self.controller stop];
     self.controller = nil;
     self.window = nil;
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim]; // clears any leftover stored level
     [super tearDown];
 }
 
@@ -320,6 +333,82 @@
     XCTAssertTrue(self.controller.sleeping);
     XCTAssertNotNil(self.controller.sleepOverlay);
     XCTAssertTrue(self.controller.sleepOverlay.userInteractionEnabled);
+}
+
+- (void)testWakeRestoresTheBrightnessFromBeforeTheDim {
+    [self.controller dim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
+
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAWindowUserDidInteractNotification object:self];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.6, 0.001);
+}
+
+/// Simulates the process dying while dimmed: the controller goes away without
+/// waking, and only what was persisted survives.
+- (void)abandonControllerWhileDimmed {
+    [[NSNotificationCenter defaultCenter] removeObserver:self.controller];
+    self.controller = nil;
+}
+
+- (void)testLaunchRestoresBrightnessAfterAnInterruptedIdleDim {
+    [self.controller dim];
+    [self abandonControllerWhileDimmed];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.6, 0.001);
+}
+
+- (void)testLaunchRestoresTheRemoteLevelSetDuringRemoteSleep {
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAProximityWakeSleepNotification object:self];
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:HAProximityWakeSetBrightnessNotification
+                      object:self
+                    userInfo:@{@"brightness": @0.8}];
+    [self abandonControllerWhileDimmed];
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.8, 0.001);
+}
+
+/// Launch itself is too early: iOS ignores brightness changes until the app is
+/// active, so the shared foreground path has to do the restore.
+- (void)testBecomingActiveConsumesTheStoredLevel {
+    [self.controller dim];
+    [self abandonControllerWhileDimmed];
+    XCTAssertNotNil([[NSUserDefaults standardUserDefaults] objectForKey:@"ha_pre_dim_brightness"]);
+
+    [(HAAppDelegate *)[UIApplication sharedApplication].delegate resumeForegroundServices];
+    XCTAssertNil([[NSUserDefaults standardUserDefaults] objectForKey:@"ha_pre_dim_brightness"]);
+}
+
+- (void)testLaunchLeavesBrightnessAloneAfterANormalWake {
+    [self.controller dim];
+    [self.controller stop];
+    sFakeBrightness = 0.2; // the user turns it down afterwards
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.2, 0.001);
+}
+
+- (void)testLaunchNeverLowersBrightnessTheUserHasTurnedUp {
+    [self.controller dim];
+    [self abandonControllerWhileDimmed];
+    sFakeBrightness = 0.9;
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.9, 0.001);
+}
+
+- (void)testLaunchIgnoresAStoredLevelThatWouldLeaveTheScreenDark {
+    sFakeBrightness = 0.01;
+    [self.controller dim];
+    [self abandonControllerWhileDimmed];
+
+    [HAFakeScreenWakeController restoreBrightnessAfterInterruptedDim];
+    XCTAssertEqualWithAccuracy(sFakeBrightness, 0.0, 0.001);
 }
 
 @end

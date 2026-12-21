@@ -24,6 +24,14 @@ extern NSString *const HAProximityWakeSleepNotification;
 - (instancetype)initWithWindow:(UIWindow *)window NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 
+/// Restores the brightness from before a dim that never got to wake, because
+/// the app was killed, crashed or was updated while dimmed. iOS keeps the
+/// dimmed level in that case. Only ever raises the brightness, so a level the
+/// user has since turned up is kept. Call when the app becomes active, whether
+/// or not Wake on Touch is still enabled: iOS ignores brightness changes from
+/// an app that is not active yet.
++ (void)restoreBrightnessAfterInterruptedDim;
+
 /// Starts the idle timer. Call when kiosk + proximity wake are both enabled.
 - (void)start;
 
