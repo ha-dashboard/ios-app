@@ -514,4 +514,31 @@
     check(@"after hide timer");
 }
 
+/// Token refreshes post this too; one that leaves kiosk mode as it was skips
+/// the picker in applyKioskMode, so the rebuild has to keep it right.
+- (void)testKioskPickerIsRightAfterAuthNotificationsWithKioskUnchanged {
+    HAAuthManager *auth = [HAAuthManager sharedManager];
+    [auth setKioskMode:YES];
+    void (^postAuthUpdate)(void) = ^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:HAAuthManagerDidUpdateNotification object:auth];
+    };
+    postAuthUpdate();
+    [self showDashboard:[self dashboardWithViewPaths:@[@"home", @"climate"]]];
+    XCTAssertFalse(self.dashVC.viewPicker.hidden);
+    postAuthUpdate();
+    XCTAssertFalse(self.dashVC.viewPicker.hidden);
+    XCTAssertEqualObjects([self pickerTitles], (@[@"home", @"climate"]));
+
+    [self showDashboard:[self dashboardWithViewPaths:@[@"home"]]];
+    postAuthUpdate();
+    XCTAssertTrue(self.dashVC.viewPicker.hidden, @"one view needs no picker");
+
+    [self showDashboard:[self dashboardWithViewPaths:@[@"home", @"climate"]]];
+    postAuthUpdate();
+    [self.dashVC.view layoutIfNeeded];
+    XCTAssertFalse(self.dashVC.viewPicker.hidden);
+    XCTAssertGreaterThanOrEqual(CGRectGetMinY(self.dashVC.collectionView.frame),
+                                CGRectGetMaxY(self.dashVC.viewPicker.frame));
+}
+
 @end
