@@ -184,6 +184,14 @@
     <h2>Common Questions</h2>
 
     <div class="faq">
+      <h3 id="older-devices">How do I install HA Dash on iOS 9&ndash;14?</h3>
+      <p>New App Store versions need iOS 15 or later. On iOS 9.3.3&ndash;14, use the first option that fits your device:</p>
+      <ol>
+        <li><strong>Not jailbroken:</strong> install 1.2.5 from the App Store and accept the offer of the last compatible version. It does not have later fixes or features. If the App Store does not offer it, get HA Dash on a newer device with the same Apple ID first, then look in your purchased apps on the older device.</li>
+        <li><strong>Jailbroken:</strong> install the <a href="https://github.com/ha-dashboard/ios-app/releases/latest/download/HADashboard-universal.ipa">universal IPA</a> from the latest release with AppSync Unified. AppSync must be active: if installs fail after you re-run the jailbreak, reinstall AppSync and try again. <a href="https://ios.cfw.guide/" rel="noopener">ios.cfw.guide</a> covers jailbreaks, including Carbon and Phoenix for 32-bit devices on iOS 9. Jailbreaking is at your own risk.</li>
+        <li><strong>Sideloading with a free Apple ID</strong> (Sideloadly and similar tools): on <strong>iOS 9</strong> this does not work at the moment. The app installs, but <strong>Verify App</strong> then fails and says an internet connection is required, so the app will not open. Other apps have the same problem. The cause is in Apple's developer check on iOS 9, not in HA Dash, and we know of no workaround. On <strong>iOS 10&ndash;14</strong> you can try a tool such as <a href="https://sideloadly.io" rel="noopener">Sideloadly</a>. We have not tested this. The app must be re-signed every 7 days.</li>
+      </ol>
+
       <h3>How do I connect to my Home Assistant server?</h3>
       <p>Open the app and tap Settings. Enter your Home Assistant server URL (e.g., <code>http://homeassistant.local:8123</code>). Use trusted-network access when your Home Assistant configuration permits this device, paste a long-lived access token, or log in through OAuth.</p>
 

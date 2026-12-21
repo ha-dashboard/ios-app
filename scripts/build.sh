@@ -504,6 +504,8 @@ build_device() {
     fi
     if [[ -n "$IDENTITY" ]]; then
         codesign --verify --deep --strict "$APP"
+        # codesign accepts a SHA-256-only signature; iOS 9 does not.
+        python3 -I "$PROJECT_DIR/scripts/check_code_digests.py" "$APP/HA Dashboard" armv7 arm64
     fi
 
     echo "   Universal binary: $FINAL_ARCHS" >&2

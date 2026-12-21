@@ -69,10 +69,24 @@ from the universal IPA attached to each
 to the latest one, which also works in older Safari:
 [HADashboard-universal.ipa](https://github.com/ha-dashboard/ios-app/releases/latest/download/HADashboard-universal.ipa)
 
-- **Jailbroken devices:** install the IPA with AppSync Unified or a similar tool.
-- **Not jailbroken:** sideload the IPA with a tool such as
-  [Sideloadly](https://sideloadly.io) and your Apple ID. With a free Apple ID
-  the app must be re-signed every 7 days.
+1. **Not jailbroken:** install 1.2.5 from the App Store and accept the offer of
+   the last compatible version. It does not have later fixes or features. If the
+   App Store does not offer it, get HA Dash on a newer device with the same
+   Apple ID first, then look in your purchased apps on the older device.
+2. **Jailbroken:** install the universal IPA with AppSync Unified. AppSync must
+   be active: if installs fail after you re-run the jailbreak, reinstall AppSync
+   and try again. [ios.cfw.guide](https://ios.cfw.guide/) covers jailbreaks,
+   including Carbon and Phoenix for 32-bit devices on iOS 9. Jailbreaking is at
+   your own risk.
+3. **Sideloading with a free Apple ID** (Sideloadly and similar tools):
+   - **iOS 9:** this does not work at the moment. The app installs, but
+     **Verify App** then fails and says an internet connection is required, so
+     the app will not open. Other apps have the same problem. The cause is in
+     Apple's developer check on iOS 9, not in HA Dash, and we know of no
+     workaround.
+   - **iOS 10–14:** you can try a tool such as
+     [Sideloadly](https://sideloadly.io). We have not tested this. The app must
+     be re-signed every 7 days.
 
 When you report a bug, include your device, iOS version and app version
 (Settings → version).
