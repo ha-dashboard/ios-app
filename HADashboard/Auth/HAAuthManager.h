@@ -39,6 +39,9 @@ typedef NS_ENUM(NSInteger, HAAuthMode) {
 /// Auto-reload dashboard when its Lovelace config changes on the server (default: YES)
 @property (nonatomic, readonly) BOOL autoReloadDashboard;
 
+/// Swipe left or right on the dashboard to change view (default: YES)
+@property (nonatomic, readonly) BOOL swipeBetweenViews;
+
 /// Camera streams are muted by default in grid and fullscreen (default: YES)
 @property (nonatomic, readonly) BOOL cameraGlobalMute;
 
@@ -81,10 +84,16 @@ typedef NS_ENUM(NSInteger, HAAuthMode) {
 /// -saveLastSelectedView:forDashboardPath:), or nil if nothing is stored.
 - (NSDictionary<NSString *, id> *)lastSelectedViewForDashboardPath:(NSString *)dashboardPath;
 
+/// Home Assistant user ID of the signed-in account, kept so per-user views are
+/// right from a cached launch. nil until the server has reported it.
+@property (nonatomic, readonly) NSString *currentUserId;
+- (void)saveCurrentUserId:(NSString *)userId;
+
 - (void)setKioskMode:(BOOL)enabled;
 - (void)setProximityWakeEnabled:(BOOL)enabled;
 - (void)setDemoMode:(BOOL)enabled;
 - (void)setAutoReloadDashboard:(BOOL)enabled;
+- (void)setSwipeBetweenViews:(BOOL)enabled;
 - (void)setCameraGlobalMute:(BOOL)muted;
 - (void)clearCredentials;
 

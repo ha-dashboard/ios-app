@@ -74,6 +74,9 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
 @property (nonatomic, strong) UIView *autoReloadSection;
 @property (nonatomic, strong) UISwitch *autoReloadSwitch;
 
+// Swipe between views
+@property (nonatomic, strong) UIView *swipeViewsSection;
+
 // Camera audio mute
 @property (nonatomic, strong) UIView *cameraMuteSection;
 @property (nonatomic, strong) UISwitch *cameraMuteSwitch;
@@ -371,6 +374,14 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
     self.proximityWakeSwitch = proxWakeSw;
     [container addSubview:self.proximityWakeSection];
 
+    // Swipe between views
+    self.swipeViewsSection = [self createToggleSection:HALocalizedString(@"settings.section.swipe_views.title", @"Toggle row title in Settings > Display.")
+        helpText:HALocalizedString(@"settings.section.swipe_views.help", @"Help paragraph under the \"Swipe Between Views\" toggle in Settings. A view is one tab of a dashboard.")
+        isOn:[[HAAuthManager sharedManager] swipeBetweenViews]
+        target:self action:@selector(swipeViewsSwitchToggled:)
+        switchOut:NULL];
+    [container addSubview:self.swipeViewsSection];
+
     // Demo mode
     UISwitch *demoSw = nil;
     self.demoSection = [self createToggleSection:HALocalizedString(@"settings.section.demo_mode.title", @"Toggle row title in Settings > Display.")
@@ -526,6 +537,7 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
         @"dispHdr":   self.displaySectionHeader,
         @"kiosk":     self.kioskSection,
         @"proxWake":  self.proximityWakeSection,
+        @"swipeViews":self.swipeViewsSection,
         @"demo":      self.demoSection,
         @"autoReload":self.autoReloadSection,
         @"camMute":   self.cameraMuteSection,
@@ -543,7 +555,7 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
     NSDictionary *metrics = @{@"p": @16, @"sh": @32, @"hg": @10, @"fh": @44};
 
     [container addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:
-        @"V:|[connHdr]-hg-[connRow]-sh-[appHdr]-hg-[themeStack]-sh-[langHdr]-hg-[langSec]-sh-[dispHdr]-hg-[kiosk]-p-[proxWake]-p-[demo]-p-[autoReload]-p-[camMute]-p-[unsupCards]-p-[liveStream]-p-[clrCache(fh)]-sh-[intHdr]-hg-[intSec]-sh-[aboutHdr]-hg-[about]-sh-[devHdr]-hg-[dev]-sh-[logout(fh)]|"
+        @"V:|[connHdr]-hg-[connRow]-sh-[appHdr]-hg-[themeStack]-sh-[langHdr]-hg-[langSec]-sh-[dispHdr]-hg-[kiosk]-p-[proxWake]-p-[swipeViews]-p-[demo]-p-[autoReload]-p-[camMute]-p-[unsupCards]-p-[liveStream]-p-[clrCache(fh)]-sh-[intHdr]-hg-[intSec]-sh-[aboutHdr]-hg-[about]-sh-[devHdr]-hg-[dev]-sh-[logout(fh)]|"
         options:0 metrics:metrics views:views]];
 
     for (NSString *name in views) {
@@ -1413,6 +1425,10 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
 
 - (void)proximityWakeSwitchToggled:(UISwitch *)sender {
     [[HAAuthManager sharedManager] setProximityWakeEnabled:sender.isOn];
+}
+
+- (void)swipeViewsSwitchToggled:(UISwitch *)sender {
+    [[HAAuthManager sharedManager] setSwipeBetweenViews:sender.isOn];
 }
 
 - (void)autoReloadSwitchToggled:(UISwitch *)sender {

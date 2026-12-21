@@ -78,6 +78,12 @@
 "settings.section.wake_on_touch.help" = "Dims the screen after 60 seconds of inactivity. Touch anywhere to wake.";
 
 /* Toggle row title in Settings > Display. */
+"settings.section.swipe_views.title" = "Swipe Between Views";
+
+/* Help paragraph under the "Swipe Between Views" toggle in Settings. A view is one tab of a dashboard. */
+"settings.section.swipe_views.help" = "Swipe left or right on the dashboard to change view. Also works in kiosk mode.";
+
+/* Toggle row title in Settings > Display. */
 "settings.section.demo_mode.title" = "Demo Mode";
 
 /* Help paragraph under the "Demo Mode" toggle in Settings. */
