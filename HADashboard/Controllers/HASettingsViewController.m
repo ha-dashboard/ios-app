@@ -66,6 +66,12 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
 @property (nonatomic, strong) UIView *proximityWakeSection;
 @property (nonatomic, strong) UISwitch *proximityWakeSwitch;
 
+// Dim delay and level (sub-settings of wake on touch)
+@property (nonatomic, strong) UIView *wakeDimSection;
+@property (nonatomic, strong) UISegmentedControl *wakeDimDelaySegment;
+@property (nonatomic, strong) UISlider *wakeDimLevelSlider;
+@property (nonatomic, strong) UILabel *wakeDimLevelValueLabel;
+
 // Demo mode
 @property (nonatomic, strong) UIView *demoSection;
 @property (nonatomic, strong) UISwitch *demoSwitch;
@@ -351,7 +357,7 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
     // Kiosk mode
     UISwitch *kioskSw = nil;
     self.kioskSection = [self createToggleSection:HALocalizedString(@"settings.section.kiosk_mode.title", @"Toggle row title in Settings > Display.")
-        helpText:HALocalizedString(@"settings.section.kiosk_mode.help", @"Help paragraph under the \"Kiosk Mode\" toggle in Settings. Two paragraphs, can wrap.")
+        helpText:HALocalizedString(@"settings.section.kiosk_mode.help", @"Help paragraph under the \"Kiosk Mode\" toggle in Settings. Three paragraphs, can wrap.")
         isOn:[[HAAuthManager sharedManager] isKioskMode]
         target:self action:@selector(kioskSwitchToggled:)
         switchOut:&kioskSw];
@@ -370,6 +376,10 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
     self.proximityWakeSection.alpha = kioskOn ? 1.0 : 0.4;
     self.proximityWakeSwitch = proxWakeSw;
     [container addSubview:self.proximityWakeSection];
+
+    self.wakeDimSection = [self createWakeDimSection];
+    [container addSubview:self.wakeDimSection];
+    [self updateWakeDimAvailability];
 
     // Demo mode
     UISwitch *demoSw = nil;
@@ -526,6 +536,7 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
         @"dispHdr":   self.displaySectionHeader,
         @"kiosk":     self.kioskSection,
         @"proxWake":  self.proximityWakeSection,
+        @"wakeDim":   self.wakeDimSection,
         @"demo":      self.demoSection,
         @"autoReload":self.autoReloadSection,
         @"camMute":   self.cameraMuteSection,
@@ -543,7 +554,7 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
     NSDictionary *metrics = @{@"p": @16, @"sh": @32, @"hg": @10, @"fh": @44};
 
     [container addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:
-        @"V:|[connHdr]-hg-[connRow]-sh-[appHdr]-hg-[themeStack]-sh-[langHdr]-hg-[langSec]-sh-[dispHdr]-hg-[kiosk]-p-[proxWake]-p-[demo]-p-[autoReload]-p-[camMute]-p-[unsupCards]-p-[liveStream]-p-[clrCache(fh)]-sh-[intHdr]-hg-[intSec]-sh-[aboutHdr]-hg-[about]-sh-[devHdr]-hg-[dev]-sh-[logout(fh)]|"
+        @"V:|[connHdr]-hg-[connRow]-sh-[appHdr]-hg-[themeStack]-sh-[langHdr]-hg-[langSec]-sh-[dispHdr]-hg-[kiosk]-p-[proxWake]-p-[wakeDim]-p-[demo]-p-[autoReload]-p-[camMute]-p-[unsupCards]-p-[liveStream]-p-[clrCache(fh)]-sh-[intHdr]-hg-[intSec]-sh-[aboutHdr]-hg-[about]-sh-[devHdr]-hg-[dev]-sh-[logout(fh)]|"
         options:0 metrics:metrics views:views]];
 
     for (NSString *name in views) {
@@ -1034,6 +1045,80 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
     return section;
 }
 
+/// Seconds offered by the "Dim After" picker, shortest first.
+- (NSArray<NSNumber *> *)wakeDimDelayOptions {
+    return @[@30, @60, @120, @300, @600];
+}
+
+- (UIView *)createWakeDimSection {
+    UIView *section = [[UIView alloc] init];
+    section.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UILabel *delayLabel = [[UILabel alloc] init];
+    delayLabel.text = HALocalizedString(@"settings.wake_dim.delay.title", @"Row title in Settings > Display, above the picker for how long Wake on Touch waits before dimming.");
+    delayLabel.font = [UIFont systemFontOfSize:16];
+    delayLabel.textColor = [HATheme primaryTextColor];
+
+    NSMutableArray<NSString *> *items = [NSMutableArray array];
+    NSInteger selected = UISegmentedControlNoSegment;
+    for (NSNumber *option in [self wakeDimDelayOptions]) {
+        long seconds = option.longValue;
+        if (seconds == lround([HAAuthManager sharedManager].proximityWakeDimDelay)) selected = (NSInteger)items.count;
+        [items addObject:seconds < 60
+            ? [NSString stringWithFormat:HALocalizedString(@"format.wake_dim.seconds", @"Segmented control option, Settings \"Dim After\" picker. Short label. %1$ld is a number of seconds."), seconds]
+            : [NSString stringWithFormat:HALocalizedString(@"format.wake_dim.minutes", @"Segmented control option, Settings \"Dim After\" picker. Short label. %1$ld is a number of minutes."), seconds / 60]];
+    }
+    self.wakeDimDelaySegment = [[UISegmentedControl alloc] initWithItems:items];
+    self.wakeDimDelaySegment.selectedSegmentIndex = selected;
+    [self.wakeDimDelaySegment addTarget:self action:@selector(wakeDimDelayChanged:) forControlEvents:UIControlEventValueChanged];
+
+    UILabel *levelLabel = [[UILabel alloc] init];
+    levelLabel.text = HALocalizedString(@"settings.wake_dim.level.title", @"Row title in Settings > Display, above the slider for the screen brightness while Wake on Touch has dimmed the screen.");
+    levelLabel.font = [UIFont systemFontOfSize:16];
+    levelLabel.textColor = [HATheme primaryTextColor];
+
+    self.wakeDimLevelValueLabel = [[UILabel alloc] init];
+    self.wakeDimLevelValueLabel.font = [UIFont monospacedDigitSystemFontOfSize:14 weight:UIFontWeightRegular];
+    self.wakeDimLevelValueLabel.textColor = [HATheme secondaryTextColor];
+
+    self.wakeDimLevelSlider = [[UISlider alloc] init];
+    self.wakeDimLevelSlider.value = (float)[HAAuthManager sharedManager].proximityWakeDimLevel;
+    self.wakeDimLevelSlider.accessibilityLabel = levelLabel.text;
+    [self.wakeDimLevelSlider addTarget:self action:@selector(wakeDimLevelPreviewChanged:) forControlEvents:UIControlEventValueChanged];
+    [self.wakeDimLevelSlider addTarget:self action:@selector(wakeDimLevelCommitted:) forControlEvents:(UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel)];
+    [self updateWakeDimLevelLabel];
+
+    UILabel *help = [[UILabel alloc] init];
+    help.text = HALocalizedString(@"settings.wake_dim.level.help", @"Help paragraph under the \"Dimmed Brightness\" slider in Settings.");
+    help.font = [UIFont systemFontOfSize:12];
+    help.textColor = [HATheme secondaryTextColor];
+    help.numberOfLines = 0;
+
+    for (UIView *view in @[delayLabel, self.wakeDimDelaySegment, levelLabel, self.wakeDimLevelValueLabel, self.wakeDimLevelSlider, help]) {
+        view.translatesAutoresizingMaskIntoConstraints = NO;
+        [section addSubview:view];
+    }
+    [NSLayoutConstraint activateConstraints:@[
+        [delayLabel.topAnchor constraintEqualToAnchor:section.topAnchor],
+        [delayLabel.leadingAnchor constraintEqualToAnchor:section.leadingAnchor],
+        [self.wakeDimDelaySegment.topAnchor constraintEqualToAnchor:delayLabel.bottomAnchor constant:8],
+        [self.wakeDimDelaySegment.leadingAnchor constraintEqualToAnchor:section.leadingAnchor],
+        [self.wakeDimDelaySegment.trailingAnchor constraintEqualToAnchor:section.trailingAnchor],
+        [levelLabel.topAnchor constraintEqualToAnchor:self.wakeDimDelaySegment.bottomAnchor constant:16],
+        [levelLabel.leadingAnchor constraintEqualToAnchor:section.leadingAnchor],
+        [self.wakeDimLevelValueLabel.trailingAnchor constraintEqualToAnchor:section.trailingAnchor],
+        [self.wakeDimLevelValueLabel.centerYAnchor constraintEqualToAnchor:levelLabel.centerYAnchor],
+        [self.wakeDimLevelSlider.topAnchor constraintEqualToAnchor:levelLabel.bottomAnchor constant:4],
+        [self.wakeDimLevelSlider.leadingAnchor constraintEqualToAnchor:section.leadingAnchor],
+        [self.wakeDimLevelSlider.trailingAnchor constraintEqualToAnchor:section.trailingAnchor],
+        [help.topAnchor constraintEqualToAnchor:self.wakeDimLevelSlider.bottomAnchor constant:4],
+        [help.leadingAnchor constraintEqualToAnchor:section.leadingAnchor],
+        [help.trailingAnchor constraintEqualToAnchor:section.trailingAnchor],
+        [help.bottomAnchor constraintEqualToAnchor:section.bottomAnchor],
+    ]];
+    return section;
+}
+
 - (UIView *)createDeviceIntegrationSection {
     UIStackView *stack = [[UIStackView alloc] init];
     stack.axis = UILayoutConstraintAxisVertical;
@@ -1409,10 +1494,42 @@ static NSString *const kDeviceNameOverride    = @"ha_device_name_override";
         [self.proximityWakeSwitch setOn:NO animated:YES];
         [[HAAuthManager sharedManager] setProximityWakeEnabled:NO];
     }
+    [self updateWakeDimAvailability];
 }
 
 - (void)proximityWakeSwitchToggled:(UISwitch *)sender {
     [[HAAuthManager sharedManager] setProximityWakeEnabled:sender.isOn];
+    [self updateWakeDimAvailability];
+}
+
+/// The dim delay and level only apply while wake on touch is on.
+- (void)updateWakeDimAvailability {
+    BOOL available = self.kioskSwitch.isOn && self.proximityWakeSwitch.isOn;
+    self.wakeDimDelaySegment.enabled = available;
+    self.wakeDimLevelSlider.enabled = available;
+    self.wakeDimSection.alpha = available ? 1.0 : 0.4;
+}
+
+- (void)wakeDimDelayChanged:(UISegmentedControl *)sender {
+    NSNumber *delay = [self wakeDimDelayOptions][(NSUInteger)sender.selectedSegmentIndex];
+    [[HAAuthManager sharedManager] setProximityWakeDimDelay:delay.doubleValue];
+}
+
+- (void)wakeDimLevelPreviewChanged:(UISlider *)sender {
+    [self updateWakeDimLevelLabel];
+    // Touches save on release; VoiceOver adjustments never send a touch-up.
+    if (!sender.isTracking) [self wakeDimLevelCommitted:sender];
+}
+
+- (void)wakeDimLevelCommitted:(UISlider *)sender {
+    // Store the whole percentage shown, so "0%" is really fully dark.
+    [[HAAuthManager sharedManager] setProximityWakeDimLevel:round(sender.value * 100.0) / 100.0];
+}
+
+- (void)updateWakeDimLevelLabel {
+    NSString *percent = [NSString stringWithFormat:@"%ld%%", lround(self.wakeDimLevelSlider.value * 100.0)];
+    self.wakeDimLevelValueLabel.text = percent;
+    self.wakeDimLevelSlider.accessibilityValue = percent;
 }
 
 - (void)autoReloadSwitchToggled:(UISwitch *)sender {

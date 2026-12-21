@@ -1,11 +1,10 @@
 #import "HAProximityWakeController.h"
+#import "HAAuthManager.h"
 
 NSString *const HAWindowUserDidInteractNotification = @"HAWindowUserDidInteractNotification";
 NSString *const HAProximityWakeSetBrightnessNotification = @"HAProximityWakeSetBrightnessNotification";
 NSString *const HAProximityWakeSleepNotification = @"HAProximityWakeSleepNotification";
 
-/// Seconds of inactivity before the screen dims.
-static const NSTimeInterval kDimDelay = 60.0;
 /// Duration of the dim-to-black animation.
 static const NSTimeInterval kDimDuration = 4.0;
 /// Duration of the wake (overlay fade-out) animation.
@@ -21,7 +20,7 @@ static const CGFloat kMinRestorableBrightness = 0.01;
 @property (nonatomic, strong) NSTimer  *idleTimer;
 @property (nonatomic, strong) UIView   *sleepOverlay;
 @property (nonatomic, assign) CGFloat   savedBrightness;
-@property (nonatomic, assign) BOOL      sleeping;
+@property (nonatomic, assign, getter=isSleeping) BOOL sleeping;
 @end
 
 @implementation HAProximityWakeController
@@ -97,7 +96,7 @@ static const CGFloat kMinRestorableBrightness = 0.01;
 
 - (void)scheduleIdleTimer {
     [self.idleTimer invalidate];
-    self.idleTimer = [NSTimer scheduledTimerWithTimeInterval:kDimDelay
+    self.idleTimer = [NSTimer scheduledTimerWithTimeInterval:[HAAuthManager sharedManager].proximityWakeDimDelay
                                                       target:self
                                                     selector:@selector(idleTimerFired)
                                                     userInfo:nil
@@ -135,6 +134,22 @@ static const CGFloat kMinRestorableBrightness = 0.01;
 }
 
 - (void)remoteSleepRequested {
+    if (self.sleeping) {
+        // Already dimmed, perhaps only partially: screen-off means fully dark.
+        self.sleepOverlay.backgroundColor = [UIColor blackColor];
+        [[self class] setScreenBrightness:0.0];
+        return;
+    }
+    [self sleepAtLevel:0.0 duration:0.0];
+}
+
+#pragma mark - Dim / wake
+
+- (void)dim {
+    [self sleepAtLevel:[HAAuthManager sharedManager].proximityWakeDimLevel duration:kDimDuration];
+}
+
+- (void)sleepAtLevel:(CGFloat)level duration:(NSTimeInterval)duration {
     if (self.sleeping) return;
 
     UIWindow *window = self.window;
@@ -147,42 +162,28 @@ static const CGFloat kMinRestorableBrightness = 0.01;
     [[self class] storePreDimBrightness:self.savedBrightness];
 
     UIView *overlay = [[UIView alloc] initWithFrame:window.bounds];
-    overlay.backgroundColor = [UIColor blackColor];
-    overlay.alpha = 1.0;
-    overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    overlay.userInteractionEnabled = YES;
-    self.sleepOverlay = overlay;
-    [window addSubview:overlay];
-    [[self class] setScreenBrightness:0.0];
-}
-
-#pragma mark - Dim / wake
-
-- (void)dim {
-    if (self.sleeping) return;
-
-    UIWindow *window = self.window;
-    if (!window) return;
-
-    self.sleeping = YES;
-    self.savedBrightness = [[self class] screenBrightness];
-    [[self class] storePreDimBrightness:self.savedBrightness];
-
-    UIView *overlay = [[UIView alloc] initWithFrame:window.bounds];
-    overlay.backgroundColor = [UIColor blackColor];
-    overlay.alpha = 0.0;
+    // Fully dark hides the dashboard; a partial dim leaves it readable.
+    overlay.backgroundColor = level > 0 ? [UIColor clearColor] : [UIColor blackColor];
+    overlay.alpha = duration > 0 ? 0.0 : 1.0;
     overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     // userInteractionEnabled YES so it absorbs touches (sendEvent: still fires for wake)
     overlay.userInteractionEnabled = YES;
     self.sleepOverlay = overlay;
     [window addSubview:overlay];
 
-    [UIView animateWithDuration:kDimDuration delay:0
-                        options:UIViewAnimationOptionCurveEaseIn
-                     animations:^{
+    // Dimming must never make the screen brighter than it already was.
+    CGFloat dimmedBrightness = MIN(level, self.savedBrightness);
+    void (^applyDim)(void) = ^{
         overlay.alpha = 1.0;
-        [[self class] setScreenBrightness:0.0];
-    } completion:nil];
+        [[self class] setScreenBrightness:dimmedBrightness];
+    };
+    if (duration > 0) {
+        [UIView animateWithDuration:duration delay:0
+                            options:UIViewAnimationOptionCurveEaseIn
+                         animations:applyDim completion:nil];
+    } else {
+        applyDim();
+    }
 }
 
 - (void)wake {

@@ -39,3 +39,5 @@ settings.live_stream.client_plural
 settings.live_stream.client_singular
 settings.theme_mode.auto
 accessibility.media_player.pause
+format.wake_dim.minutes
+format.wake_dim.seconds

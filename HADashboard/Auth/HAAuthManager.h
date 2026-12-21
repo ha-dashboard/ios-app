@@ -29,9 +29,17 @@ typedef NS_ENUM(NSInteger, HAAuthMode) {
 /// Kiosk mode: hides nav bar, disables screen sleep
 @property (nonatomic, readonly, getter=isKioskMode) BOOL kioskMode;
 
-/// Wake on touch after idle: dims screen after 60 s inactivity, wakes on touch.
+/// Wake on touch after idle: dims screen after proximityWakeDimDelay seconds of
+/// inactivity, wakes on touch.
 /// Only active when kiosk mode is also enabled.
 @property (nonatomic, readonly) BOOL proximityWakeEnabled;
+
+/// Seconds of inactivity before Wake on Touch dims the screen (default: 60).
+@property (nonatomic, readonly) NSTimeInterval proximityWakeDimDelay;
+
+/// Screen brightness while dimmed, 0.0–1.0 (default: 0). 0 also covers the
+/// dashboard in black; higher levels keep it readable.
+@property (nonatomic, readonly) double proximityWakeDimLevel;
 
 /// Demo mode: uses bundled demo data instead of connecting to a real server
 @property (nonatomic, readonly, getter=isDemoMode) BOOL demoMode;
@@ -83,6 +91,10 @@ typedef NS_ENUM(NSInteger, HAAuthMode) {
 
 - (void)setKioskMode:(BOOL)enabled;
 - (void)setProximityWakeEnabled:(BOOL)enabled;
+/// These two are read when the screen next dims, so unlike the toggles they do
+/// not post HAAuthManagerDidUpdateNotification.
+- (void)setProximityWakeDimDelay:(NSTimeInterval)delay;
+- (void)setProximityWakeDimLevel:(double)level;
 - (void)setDemoMode:(BOOL)enabled;
 - (void)setAutoReloadDashboard:(BOOL)enabled;
 - (void)setCameraGlobalMute:(BOOL)muted;

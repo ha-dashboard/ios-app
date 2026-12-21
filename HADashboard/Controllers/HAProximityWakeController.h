@@ -15,14 +15,21 @@ extern NSString *const HAProximityWakeSleepNotification;
 
 /// Implements fake-sleep/wake for kiosk mode.
 ///
-/// When started, a 60-second idle timer runs. If no touch occurs before it
-/// fires, the screen is dimmed to black (brightness → 0 + opaque overlay).
+/// When started, an idle timer runs for HAAuthManager's proximityWakeDimDelay.
+/// If no touch occurs before it fires, the screen dims to proximityWakeDimLevel:
+/// at 0 to black (brightness → 0 + opaque overlay), otherwise to that brightness
+/// with a clear overlay so the dashboard stays readable. The remote screen-off
+/// command always dims to black. The overlay absorbs touches in both cases.
 /// Any subsequent touch instantly restores brightness and removes the overlay.
 /// Stops cleanly on app resign-active and restores state on become-active.
 @interface HAProximityWakeController : NSObject
 
 - (instancetype)initWithWindow:(UIWindow *)window NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
+
+/// YES while the screen is dimmed, fully or partially. Still YES while the
+/// waking touch itself is being delivered to views and gesture recognizers.
+@property (nonatomic, readonly, getter=isSleeping) BOOL sleeping;
 
 /// Restores the brightness from before a dim that never got to wake, because
 /// the app was killed, crashed or was updated while dimmed. iOS keeps the
