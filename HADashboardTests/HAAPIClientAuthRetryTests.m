@@ -112,16 +112,6 @@ static NSInteger (^sStubStatus)(NSURLRequest *request);
     XCTAssertEqual(failure.code, 401);
 }
 
-- (void)testRefusedTemplateRequestIsRetriedOnceThenFails {
-    __block NSError *failure = nil;
-    [self.client renderTemplate:@"{{ 1 }}" completion:^(id response, NSError *error) { failure = error; }];
-    [self letRequestsSettle];
-
-    XCTAssertEqual([self requestCountForPath:@"/api/template"], 2u);
-    XCTAssertEqual([self requestCountForPath:@"/auth/token"], 1u);
-    XCTAssertEqual(failure.code, 401);
-}
-
 /// The limit belongs to each request: one that is being retried must not use
 /// up another's retry.
 - (void)testConcurrentRefusedRequestsEachGetOneRetry {

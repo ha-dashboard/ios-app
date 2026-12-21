@@ -693,21 +693,6 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     }
 }
 
-- (void)renderTemplate:(NSString *)templateString
-            completion:(void (^)(NSString *rendered, NSError *error))completion {
-    if (!self.apiClient) {
-        NSError *error = [NSError errorWithDomain:@"HAConnectionManager" code:-4
-            userInfo:@{NSLocalizedDescriptionKey: @"Home Assistant is not connected"}];
-        if (completion) completion(nil, error);
-        return;
-    }
-    [self.apiClient renderTemplate:templateString completion:^(id response, NSError *error) {
-        if (completion) {
-            completion([response isKindOfClass:[NSString class]] ? response : nil, error);
-        }
-    }];
-}
-
 - (NSInteger)subscribeToEventType:(NSString *)eventType
                           handler:(void (^)(NSDictionary *eventData))handler {
     return [self subscribeWithCommand:@{
@@ -1395,7 +1380,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
             } else {
                 NSDictionary *errDict = message[@"error"];
                 NSString *errMsg = [errDict isKindOfClass:[NSDictionary class]] ? errDict[@"message"] : @"Unknown error";
-                NSError *err = [NSError errorWithDomain:@"HAConnectionManager" code:-2
+                NSError *err = [NSError errorWithDomain:@"HAConnectionManager" code:HAConnectionManagerErrorCommandRefused
                     userInfo:@{NSLocalizedDescriptionKey: errMsg ?: @"Unknown error"}];
                 completion(nil, err);
             }

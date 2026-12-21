@@ -1,30 +1,11 @@
 #import <XCTest/XCTest.h>
 #import "HAConnectionManager.h"
 #import "HAConnectionManager+TestAccess.h"
-#import "HAWebSocketClient.h"
+#import "HARecordingWebSocketClient.h"
 
 @interface HAConnectionManager (SessionTestAccess)
-@property (nonatomic, strong) HAWebSocketClient *wsClient;
 @property (nonatomic, copy) NSString *lastConnectedServerURL;
 - (void)restoreCurrentUserForServerURL:(NSString *)serverURL;
-@end
-
-/// An authenticated client that records commands instead of sending them.
-@interface HARecordingWebSocketClient : HAWebSocketClient
-@property (nonatomic, strong) NSMutableArray<NSDictionary *> *commands; // message id = index + 1
-@end
-
-@implementation HARecordingWebSocketClient
-- (instancetype)init {
-    self = [super initWithURL:[NSURL URLWithString:@"ws://127.0.0.1:1"] token:@"test"];
-    if (self) _commands = [NSMutableArray array];
-    return self;
-}
-- (BOOL)isAuthenticated { return YES; }
-- (NSInteger)sendCommand:(NSDictionary *)command {
-    [self.commands addObject:command];
-    return (NSInteger)self.commands.count;
-}
 @end
 
 /// State that belongs to one authenticated WebSocket session.

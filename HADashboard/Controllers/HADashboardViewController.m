@@ -35,6 +35,7 @@
 #import "HAAction.h"
 #import "HAActionDispatcher.h"
 #import "HAMarkdownCardCell.h"
+#import "HATemplateSubscriptions.h"
 #import "HAWeatherEntityCell.h"
 #import "HAGaugeCardCell.h"
 #import "HAAlarmEntityCell.h"
@@ -100,7 +101,7 @@ static NSString * const kSectionHeaderReuseId = @"HASectionHeader";
 /// Heading-badge entity → sections whose header shows a badge for it
 @property (nonatomic, strong) NSDictionary<NSString *, NSIndexSet *> *entityToHeaderSections;
 @property (nonatomic, strong) NSMutableIndexSet *pendingHeaderSections;
-@property (nonatomic, strong) NSMutableSet<NSString *> *pendingMarkdownTemplateStrings;
+@property (nonatomic, strong) HATemplateSubscriptions *templateSubscriptions;
 @property (nonatomic, assign) BOOL screenshotScheduled;
 @property (nonatomic, strong) HAToastView *kioskToast;
 /// Kiosk setting last applied by -applyKioskMode; NO until the first time.
@@ -1430,8 +1431,8 @@ static inline NSString *HANormalizeState(id val) {
     [self showLoading:NO message:nil];
     [self showConnectionBar:NO message:nil];
     [self.refreshControl endRefreshing];
+    [self updateActiveTemplates];
     [self.collectionView reloadData];
-    [self renderMarkdownTemplatesForEntityId:nil];
     [[HAPerfMonitor sharedMonitor] markRebuildEnd];
 
     // Screenshot trigger: when a take_screenshot file exists, capture after
@@ -2759,59 +2760,51 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
 
 #pragma mark - Markdown Templates
 
-- (void)renderMarkdownTemplatesForEntityId:(NSString *)entityId {
-    if (!self.dashboardConfig) return;
+/// Keep the templates of the cards on screen rendered, and only those.
+- (void)updateActiveTemplates {
+    if (!self.templateSubscriptions) {
+        self.templateSubscriptions = [[HATemplateSubscriptions alloc]
+            initWithConnectionManager:[HAConnectionManager sharedManager]];
+        __weak typeof(self) weakSelf = self;
+        self.templateSubscriptions.onChange = ^{
+            typeof(self) strongSelf = weakSelf;
+            NSArray<NSIndexPath *> *changed = [strongSelf applyTemplateText];
+            if (changed.count == 0) return;
+            strongSelf.needsLayoutInvalidationOnFlush = YES;
+            [strongSelf scheduleReloadForIndexPaths:changed];
+        };
+    }
 
-    NSMutableDictionary<NSString *, NSMutableArray<HADashboardConfigItem *> *> *itemsByTemplate = [NSMutableDictionary dictionary];
-    for (HADashboardConfigSection *section in self.dashboardConfig.sections) {
-        for (HADashboardConfigItem *item in section.items) {
-            if (![item.cardType isEqualToString:@"markdown"]) continue;
-            NSString *templateString = item.customProperties[@"markdown_template"];
-            if (![templateString isKindOfClass:[NSString class]] || templateString.length == 0) continue;
-
-            NSArray<NSString *> *dependencies = item.customProperties[@"markdown_template_dependencies"];
-            // Templates with statically discoverable entity IDs update narrowly.
-            // An arbitrary Jinja expression has no safe local dependency graph,
-            // so refresh it on state changes and let Home Assistant decide.
-            if (entityId && dependencies.count > 0 && ![dependencies containsObject:entityId]) continue;
-            if (!itemsByTemplate[templateString]) itemsByTemplate[templateString] = [NSMutableArray array];
-            [itemsByTemplate[templateString] addObject:item];
+    // The demo has no server to render templates, so its cards show the source.
+    NSMutableSet<NSString *> *templates = [NSMutableSet set];
+    if (![[HAAuthManager sharedManager] isDemoMode]) {
+        for (HADashboardConfigSection *section in self.dashboardConfig.sections) {
+            for (HADashboardConfigItem *item in section.items) {
+                NSString *templateString = item.customProperties[@"markdown_template"];
+                if (templateString) [templates addObject:templateString];
+            }
         }
     }
+    [self.templateSubscriptions setActiveTemplates:templates];
+    if (templates.count > 0) [self applyTemplateText];
+}
 
-    if (!self.pendingMarkdownTemplateStrings) {
-        self.pendingMarkdownTemplateStrings = [NSMutableSet set];
-    }
-    HAConnectionManager *connection = [HAConnectionManager sharedManager];
-    for (NSString *templateString in itemsByTemplate) {
-        if ([self.pendingMarkdownTemplateStrings containsObject:templateString]) continue;
-        [self.pendingMarkdownTemplateStrings addObject:templateString];
-        NSArray<HADashboardConfigItem *> *items = [itemsByTemplate[templateString] copy];
-        __weak typeof(self) weakSelf = self;
-        [connection renderTemplate:templateString completion:^(NSString *rendered, NSError *error) {
-            HADashboardViewController *strongSelf = weakSelf;
-            if (!strongSelf) return;
-            [strongSelf.pendingMarkdownTemplateStrings removeObject:templateString];
-            if (error || !rendered) {
-                HALogW(@"markdown", @"Template render failed: %@", error.localizedDescription);
-                return; // Keep the source visible rather than replacing it with stale data.
-            }
-
-            BOOL changed = NO;
-            for (HADashboardConfigItem *item in items) {
-                if (![item.customProperties[@"markdown_template"] isEqualToString:templateString]) continue;
-                if ([item.customProperties[@"markdown_content"] isEqualToString:rendered]) continue;
-                NSMutableDictionary *properties = [item.customProperties mutableCopy] ?: [NSMutableDictionary dictionary];
-                properties[@"markdown_content"] = rendered;
-                item.customProperties = [properties copy];
-                changed = YES;
-            }
-            if (changed) {
-                [strongSelf.collectionView.collectionViewLayout invalidateLayout];
-                [strongSelf.collectionView reloadData];
-            }
+/// Put the rendered text into the cards. Returns the cards that changed.
+- (NSArray<NSIndexPath *> *)applyTemplateText {
+    NSMutableArray<NSIndexPath *> *changed = [NSMutableArray array];
+    [self.dashboardConfig.sections enumerateObjectsUsingBlock:^(HADashboardConfigSection *section, NSUInteger s, BOOL *stop) {
+        [section.items enumerateObjectsUsingBlock:^(HADashboardConfigItem *item, NSUInteger i, BOOL *stopItems) {
+            NSString *templateString = item.customProperties[@"markdown_template"];
+            if (!templateString) return;
+            NSString *text = [self.templateSubscriptions textForTemplate:templateString];
+            if ([item.customProperties[@"markdown_content"] isEqualToString:text]) return;
+            NSMutableDictionary *properties = [item.customProperties mutableCopy];
+            properties[@"markdown_content"] = text;
+            item.customProperties = properties;
+            [changed addObject:[NSIndexPath indexPathForItem:(NSInteger)i inSection:(NSInteger)s]];
         }];
-    }
+    }];
+    return changed;
 }
 
 #pragma mark - Notification
@@ -2829,8 +2822,6 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
 - (void)entityDidUpdate:(NSNotification *)notification {
     HAEntity *entity = notification.userInfo[@"entity"];
     if (!entity || !self.dashboardConfig) return;
-
-    [self renderMarkdownTemplatesForEntityId:entity.entityId];
 
     // Camera cells manage their own 5s refresh timer. Reloading them via the
     // standard path recycles the cell, killing the timer and causing black flashes
@@ -2994,6 +2985,8 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
             [(HABaseEntityCell *)cell configureWithEntity:entity configItem:item];
         } else if ([cell isKindOfClass:[HAHeadingCell class]]) {
             [self configureHeadingCell:(HAHeadingCell *)cell item:item entities:allEntities];
+        } else if ([cell isKindOfClass:[HAMarkdownCardCell class]]) {
+            [(HAMarkdownCardCell *)cell configureWithConfigItem:item];
         }
         if ([cell isKindOfClass:[HABaseEntityCell class]]) {
             [self configureEmbeddedHeadingBadgesForCell:(HABaseEntityCell *)cell item:item entities:allEntities];
@@ -3006,11 +2999,6 @@ isFullWidthItemAtIndexPath:(NSIndexPath *)indexPath {
 
 - (void)connectionManagerDidConnect:(HAConnectionManager *)manager {
     [self showConnectionBar:NO message:nil];
-    // Cached dashboards can be displayed before the authenticated API is
-    // available. Retry their Markdown templates now that Home Assistant is
-    // connected; otherwise a failed offline render leaves source Jinja visible
-    // until a later entity update happens to trigger another attempt.
-    [self renderMarkdownTemplatesForEntityId:nil];
     // If we're already showing cached data, don't show loading spinner —
     // live data will seamlessly replace cached data in the background
     if (!manager.showingCachedData && !self.statesLoaded) {

@@ -599,6 +599,8 @@
 		6B94941F9235BA0692FFDB2E /* testUnavailableSensor__dark_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = FFC3F9CEABC0E283885E97C6 /* testUnavailableSensor__dark_gradient@2x.png */; };
 		6B96F455BB4F3F95F71499E9 /* HAAuthManagerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */; };
 		7CCAA13FB11D40A59DCD055D /* HAConnectionManagerReconnectTests.m in Sources */ = {isa = PBXBuildFile; fileRef = F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */; };
+		B0B012C280E85DC948BC2931 /* HATemplateSubscriptionsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 24205426287CDF7F4A606C8C /* HATemplateSubscriptionsTests.m */; };
+		6351E8DB3988F6335C80DCFF /* HARecordingWebSocketClient.m in Sources */ = {isa = PBXBuildFile; fileRef = 8A3D86B6DB18A9B14DC96AB2 /* HARecordingWebSocketClient.m */; };
 		1E8645D73D8A77590FB654A3 /* HAConnectionManagerSessionTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */; };
 		351A4F4634FCB6838A334F8A /* HAKioskToastTests.m in Sources */ = {isa = PBXBuildFile; fileRef = FF3C908FA8746F089715B315 /* HAKioskToastTests.m */; };
 		3DBED1A53AB7000BFEE268F8 /* HAAPIClientAuthRetryTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */; };
@@ -1056,6 +1058,7 @@
 		C268E0DA35EE09D8861F74B6 /* testDetailViewDefault_detailViewDefault_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 3917103E2349188F308EE7F2 /* testDetailViewDefault_detailViewDefault_gradient@2x.png */; };
 		C282826C207F6710B0193CD5 /* fog-day.json in Resources */ = {isa = PBXBuildFile; fileRef = 5F401C00A70F25A271EE501B /* fog-day.json */; };
 		C2BD3F6B693CDD013FB84FC0 /* HAAPIClient.m in Sources */ = {isa = PBXBuildFile; fileRef = 425C0ABCCCC9ACB1A5264B16 /* HAAPIClient.m */; };
+		77D05A8FFB4ED14DBBE93280 /* HATemplateSubscriptions.m in Sources */ = {isa = PBXBuildFile; fileRef = 58855062B04D27B3FFEABE77 /* HATemplateSubscriptions.m */; };
 		C2D5CD3B5FF6B8A69246FBE9 /* HAAlarmEntityCell.m in Sources */ = {isa = PBXBuildFile; fileRef = 3528E4A4DB962F09F287AE50 /* HAAlarmEntityCell.m */; };
 		C2EF29664F7C5F11ADA302DF /* testInputDateTimeTile_default__light@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 39BD58CB51AB6404B48EB94D /* testInputDateTimeTile_default__light@2x.png */; };
 		C2F25FFFF79D7482E9ADCE36 /* dust-day.json in Resources */ = {isa = PBXBuildFile; fileRef = 514C8E8DA822E6D289D735F7 /* dust-day.json */; };
@@ -1806,6 +1809,7 @@
 		42334FB16A76316C0BB975A5 /* testDetailViewFan_detailViewFan_dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testDetailViewFan_detailViewFan_dark_gradient@2x.png"; sourceTree = "<group>"; };
 		423FDDCCD8B150C2CCCD9A8B /* testSensorTemperature__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSensorTemperature__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		425C0ABCCCC9ACB1A5264B16 /* HAAPIClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAAPIClient.m; sourceTree = "<group>"; };
+		58855062B04D27B3FFEABE77 /* HATemplateSubscriptions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HATemplateSubscriptions.m; sourceTree = "<group>"; };
 		42638F033E642723A2EFEBE8 /* testVacuumTile_commands__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testVacuumTile_commands__light@2x.png"; sourceTree = "<group>"; };
 		427F90DFA659547333AA1515 /* HALightEntityCell.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HALightEntityCell.h; sourceTree = "<group>"; };
 		42EDEDC0486AEE4F162ED58B /* testSceneButton_default__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSceneButton_default__light@2x.png"; sourceTree = "<group>"; };
@@ -1922,6 +1926,7 @@
 		5568DB6B77EA62BE4D65CD2F /* HAURLSessionRedirectGuard.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HAURLSessionRedirectGuard.h; sourceTree = "<group>"; };
 		55A663AB7C65725C76FF1C30 /* HAInputTextEntityCell.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAInputTextEntityCell.m; sourceTree = "<group>"; };
 		55AF769DA3EB8112C914900E /* HAAPIClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HAAPIClient.h; sourceTree = "<group>"; };
+		333FC2EF59A7BEEE0E56C140 /* HATemplateSubscriptions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HATemplateSubscriptions.h; sourceTree = "<group>"; };
 		55C81C548C0C6BA9B67D53F7 /* testUnavailableSwitch__gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testUnavailableSwitch__gradient@2x.png"; sourceTree = "<group>"; };
 		55CB54E6F159D37CB2E6155D /* testUnavailableSensor__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testUnavailableSensor__light@2x.png"; sourceTree = "<group>"; };
 		55DD4FD1FC9EF9C35BCBF48E /* LOTCacheProvider.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LOTCacheProvider.m; sourceTree = "<group>"; };
@@ -2334,6 +2339,7 @@
 		95E9CEE40715AB81D8E430AE /* testWeatherCloudy__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testWeatherCloudy__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		960CAE33D55B60457B5BA859 /* testButtonPressed__gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testButtonPressed__gradient@2x.png"; sourceTree = "<group>"; };
 		96430275DA9C1A3D906305F4 /* HASnapshotTestHelpers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HASnapshotTestHelpers.h; sourceTree = "<group>"; };
+		4A8A8897F8E51FAD75AC05F0 /* HARecordingWebSocketClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HARecordingWebSocketClient.h; sourceTree = "<group>"; };
 		965C4F32A25766BEE1689EB9 /* testLightOnBrightness__gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testLightOnBrightness__gradient@2x.png"; sourceTree = "<group>"; };
 		96622324BC5C2A1A415A414C /* testSensorTile_iconOverride__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSensorTile_iconOverride__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		9698C1AA77AA30DCFAE471B2 /* testClockWeatherSunny__gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testClockWeatherSunny__gradient@2x.png"; sourceTree = "<group>"; };
@@ -2414,6 +2420,8 @@
 		A32996F87672A187C4CF188A /* testButtonRowLockLocked_buttonRowLockLocked_light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testButtonRowLockLocked_buttonRowLockLocked_light@2x.png"; sourceTree = "<group>"; };
 		A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAAuthManagerTests.m; sourceTree = "<group>"; };
 		F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAConnectionManagerReconnectTests.m; sourceTree = "<group>"; };
+		24205426287CDF7F4A606C8C /* HATemplateSubscriptionsTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HATemplateSubscriptionsTests.m; sourceTree = "<group>"; };
+		8A3D86B6DB18A9B14DC96AB2 /* HARecordingWebSocketClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HARecordingWebSocketClient.m; sourceTree = "<group>"; };
 		045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAConnectionManagerSessionTests.m; sourceTree = "<group>"; };
 		FF3C908FA8746F089715B315 /* HAKioskToastTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAKioskToastTests.m; sourceTree = "<group>"; };
 		32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAAPIClientAuthRetryTests.m; sourceTree = "<group>"; };
@@ -4358,7 +4366,9 @@
 			isa = PBXGroup;
 			children = (
 				55AF769DA3EB8112C914900E /* HAAPIClient.h */,
+				333FC2EF59A7BEEE0E56C140 /* HATemplateSubscriptions.h */,
 				425C0ABCCCC9ACB1A5264B16 /* HAAPIClient.m */,
+				58855062B04D27B3FFEABE77 /* HATemplateSubscriptions.m */,
 				FAA406AF27A5D734A9B2DA62 /* HACameraRegistrationManager.h */,
 				5753921C664BF976733932B2 /* HACameraRegistrationManager.m */,
 				7376E6E3086B763C5C48BE5A /* HAConnectionManager.h */,
@@ -4628,6 +4638,8 @@
 				A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */,
 				328789DB337D0797BCDCDD9D /* HABaseSnapshotTestCase.h */,
 				F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */,
+				24205426287CDF7F4A606C8C /* HATemplateSubscriptionsTests.m */,
+				8A3D86B6DB18A9B14DC96AB2 /* HARecordingWebSocketClient.m */,
 				045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */,
 				FF3C908FA8746F089715B315 /* HAKioskToastTests.m */,
 				32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */,
@@ -4667,6 +4679,7 @@
 				5FF8F8BBB33554C15CB8B8E3 /* HAScreenshotTriggerTests.m */,
 				C432ACD4D867243A79F62F3D /* HASensorSnapshotTests.m */,
 				96430275DA9C1A3D906305F4 /* HASnapshotTestHelpers.h */,
+				4A8A8897F8E51FAD75AC05F0 /* HARecordingWebSocketClient.h */,
 				EE9C4C72189AA85B5EC9ED55 /* HASnapshotTestHelpers.m */,
 				E55910827E237DD819C750FF /* HAStateLocalizerTests.m */,
 				395E6D29E1144404119445B5 /* HAStreamingTests.m */,
@@ -6130,6 +6143,8 @@
 				6B96F455BB4F3F95F71499E9 /* HAAuthManagerTests.m in Sources */,
 				DA435C75D5CFF7853B085407 /* HABaseSnapshotTestCase.m in Sources */,
 				7CCAA13FB11D40A59DCD055D /* HAConnectionManagerReconnectTests.m in Sources */,
+				B0B012C280E85DC948BC2931 /* HATemplateSubscriptionsTests.m in Sources */,
+				6351E8DB3988F6335C80DCFF /* HARecordingWebSocketClient.m in Sources */,
 				1E8645D73D8A77590FB654A3 /* HAConnectionManagerSessionTests.m in Sources */,
 				351A4F4634FCB6838A334F8A /* HAKioskToastTests.m in Sources */,
 				3DBED1A53AB7000BFEE268F8 /* HAAPIClientAuthRetryTests.m in Sources */,
@@ -6199,6 +6214,7 @@
 				03934F21756ACEBE4FD6B5C6 /* CGGeometry+LOTAdditions.m in Sources */,
 				97F5CDF85A43EAC765975DCD /* HAAACEncoder.m in Sources */,
 				C2BD3F6B693CDD013FB84FC0 /* HAAPIClient.m in Sources */,
+				77D05A8FFB4ED14DBBE93280 /* HATemplateSubscriptions.m in Sources */,
 				2BE5D6E9645C0264C99BA803 /* HAAction.m in Sources */,
 				2E1691C280F96B4383EB0D17 /* HAActionDispatcher.m in Sources */,
 				C2D5CD3B5FF6B8A69246FBE9 /* HAAlarmEntityCell.m in Sources */,

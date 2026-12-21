@@ -15,6 +15,10 @@ extern NSString *const HAConnectionManagerDidReceiveRegistriesNotification;    /
 extern NSString *const HAConnectionManagerHADidStartNotification;              // userInfo: nil (HA fully started, all integrations loaded)
 extern NSString *const HAConnectionManagerDidReceiveCurrentUserNotification;   // userInfo: nil (see currentUserId, currentUserIsAdmin)
 
+/// Code of the error for a command that Home Assistant itself refused, as
+/// opposed to one that a lost connection left unanswered.
+static const NSInteger HAConnectionManagerErrorCommandRefused = -2;
+
 @protocol HAConnectionManagerDelegate <NSObject>
 @optional
 - (void)connectionManagerDidConnect:(HAConnectionManager *)manager;
@@ -86,11 +90,6 @@ extern NSString *const HAConnectionManagerDidReceiveCurrentUserNotification;   /
 /// The completion block is called on the main queue with (result, error).
 - (void)sendCommand:(NSDictionary *)command
          completion:(void (^)(id result, NSError *error))completion;
-
-/// Render a Jinja template through the authenticated Home Assistant API.
-/// The completion is called on the main queue with rendered plain text.
-- (void)renderTemplate:(NSString *)templateString
-            completion:(void (^)(NSString *rendered, NSError *error))completion;
 
 /// Get a cached entity by ID
 - (HAEntity *)entityForId:(NSString *)entityId;

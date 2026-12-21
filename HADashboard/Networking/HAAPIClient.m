@@ -80,24 +80,6 @@ static NSError *HACrossOriginAPIPathError(void) {
     [self POST:path body:data completion:completion];
 }
 
-- (void)renderTemplate:(NSString *)templateString completion:(HAAPIResponseBlock)completion {
-    if (templateString.length == 0) {
-        ha_dispatchMainCompletion(completion, @"", nil);
-        return;
-    }
-    NSURL *url = [NSURL URLWithString:@"template" relativeToURL:self.baseURL];
-    NSMutableURLRequest *request = [self requestWithURL:url method:@"POST"];
-    NSError *jsonError = nil;
-    request.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{@"template": templateString}
-                                                        options:0
-                                                          error:&jsonError];
-    if (jsonError) {
-        ha_dispatchMainCompletion(completion, nil, jsonError);
-        return;
-    }
-    [self executePlainTextRequest:request completion:completion];
-}
-
 - (void)getJSONAtPath:(NSString *)path completion:(HAAPIResponseBlock)completion {
     [self GET:path completion:completion];
 }
@@ -206,26 +188,6 @@ static NSError *HACrossOriginAPIPathError(void) {
             }
         }
         ha_dispatchMainCompletion(completion, parsed, nil);
-    }];
-}
-
-/// /api/template returns UTF-8 text, unlike the JSON documents served by the
-/// other API endpoints. Keep its decoding isolated so existing callers retain
-/// their JSON response contract.
-- (void)executePlainTextRequest:(NSURLRequest *)request completion:(HAAPIResponseBlock)completion {
-    [self startRequest:request isRetry:NO completion:^(NSData *data, NSError *error) {
-        if (error) {
-            ha_dispatchMainCompletion(completion, nil, error);
-            return;
-        }
-        NSString *rendered = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-        if (!rendered) {
-            NSError *decodeError = [NSError errorWithDomain:@"HAAPIClient" code:-4
-                userInfo:@{NSLocalizedDescriptionKey: @"Template response was not UTF-8 text"}];
-            ha_dispatchMainCompletion(completion, nil, decodeError);
-            return;
-        }
-        ha_dispatchMainCompletion(completion, rendered, nil);
     }];
 }
 
