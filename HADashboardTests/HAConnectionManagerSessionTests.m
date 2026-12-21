@@ -5,6 +5,8 @@
 
 @interface HAConnectionManager (SessionTestAccess)
 @property (nonatomic, strong) HAWebSocketClient *wsClient;
+@property (nonatomic, copy) NSString *lastConnectedServerURL;
+- (void)restoreCurrentUserForServerURL:(NSString *)serverURL;
 @end
 
 /// An authenticated client that records commands instead of sending them.
@@ -104,6 +106,70 @@
     [self.manager webSocketClient:replaced didDisconnectWithError:nil];
     [self receiveEventForId:subscription];
     XCTAssertEqual(events, 1u);
+}
+
+#pragma mark - Current user
+
+- (NSUInteger)indexOfCommand:(NSString *)key value:(NSString *)value {
+    return [self.client.commands indexOfObjectPassingTest:^BOOL(NSDictionary *command, NSUInteger i, BOOL *stop) {
+        return [command[key] isEqual:value];
+    }];
+}
+
+- (BOOL)subscribedToStarted {
+    return [self indexOfCommand:@"event_type" value:@"homeassistant_started"] != NSNotFound;
+}
+
+/// Authenticates and answers auth/current_user; a nil user is a refusal.
+- (void)connectAsUser:(NSDictionary *)user {
+    [self.manager webSocketClientDidAuthenticate:self.client];
+    NSUInteger index = [self indexOfCommand:@"type" value:@"auth/current_user"];
+    XCTAssertNotEqual(index, (NSUInteger)NSNotFound);
+    XCTAssertFalse([self subscribedToStarted], @"must wait for the answer");
+    [self.manager webSocketClient:self.client didReceiveMessage:@{
+        @"type": @"result", @"id": @(index + 1), @"success": @(user != nil),
+        user ? @"result" : @"error": user ?: @{@"code": @"unknown_command", @"message": @"Unknown command."},
+    }];
+}
+
+- (void)testNonAdministratorIsKnownAndSkipsTheRefusedSubscription {
+    [self expectationForNotification:HAConnectionManagerDidReceiveCurrentUserNotification
+                              object:self.manager handler:nil];
+    [self connectAsUser:@{@"id": @"abc", @"is_admin": @NO}];
+    [self waitForExpectationsWithTimeout:1 handler:nil];
+
+    XCTAssertEqualObjects(self.manager.currentUserId, @"abc");
+    XCTAssertTrue(self.manager.currentUserIsKnown);
+    XCTAssertFalse(self.manager.currentUserIsAdmin);
+    XCTAssertFalse([self subscribedToStarted]);
+}
+
+- (void)testAdministratorSubscribesToStarted {
+    [self connectAsUser:@{@"id": @"abc", @"is_admin": @YES}];
+    XCTAssertTrue(self.manager.currentUserIsAdmin);
+    XCTAssertTrue([self subscribedToStarted]);
+}
+
+- (void)testUnknownUserSubscribesToStartedAsBefore {
+    [self connectAsUser:nil];
+    XCTAssertFalse(self.manager.currentUserIsKnown);
+    XCTAssertFalse(self.manager.currentUserIsAdmin);
+    XCTAssertTrue([self subscribedToStarted]);
+}
+
+- (void)testUserIdIsRememberedPerServerButNotAsKnown {
+    self.manager.lastConnectedServerURL = @"http://session-test-a";
+    [self connectAsUser:@{@"id": @"abc", @"is_admin": @YES}];
+
+    HAConnectionManager *relaunched = [[HAConnectionManager alloc] init];
+    [relaunched restoreCurrentUserForServerURL:@"http://session-test-a"];
+    XCTAssertEqualObjects(relaunched.currentUserId, @"abc");
+    XCTAssertFalse(relaunched.currentUserIsKnown);
+    XCTAssertFalse(relaunched.currentUserIsAdmin);
+
+    [relaunched restoreCurrentUserForServerURL:@"http://session-test-b"];
+    XCTAssertNil(relaunched.currentUserId);
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"HACurrentUserIds"];
 }
 
 @end
