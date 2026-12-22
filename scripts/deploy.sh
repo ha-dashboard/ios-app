@@ -1125,11 +1125,18 @@ BUNDLE_ID="$1"
 APP_DIR='/Applications/HA Dashboard.app'
 APP_EXEC="$APP_DIR/HA Dashboard"
 
-# The jailbroken iOS 9/10 userland has pgrep but no awk. Anchor the full
+# The jailbroken iOS 9 userland has pgrep but no awk. Anchor the full
 # executable path so only this app is signalled; a generic process-name kill is
 # deliberately avoided.
 if command -v pgrep >/dev/null 2>&1; then
     APP_PIDS=$(pgrep -f "^$APP_EXEC([[:space:]].*)?$" 2>/dev/null || true)
+    for APP_PID in $APP_PIDS; do
+        kill "$APP_PID" 2>/dev/null || true
+    done
+else
+    # The iPad 4's iOS 10 userland has neither pgrep nor `sed -E`. Match the
+    # exact executable path at the end of the ps line.
+    APP_PIDS=$(ps ax -o pid= -o command= | grep " $APP_EXEC\$" | sed 's/^ *\([0-9]*\) .*/\1/')
     for APP_PID in $APP_PIDS; do
         kill "$APP_PID" 2>/dev/null || true
     done
