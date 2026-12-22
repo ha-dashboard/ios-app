@@ -84,12 +84,15 @@ IPAD_PRO_DEVICECTL_ID="${IPAD_PRO_DEVICECTL_ID:-}"
 IPAD2_UDID="${IPAD2_UDID:-}"
 IPAD2_IP="${IPAD2_IP:-}"
 IPAD2_SSH_PASS="${IPAD2_SSH_PASS:-alpine}"
+IPAD2_SSH_PORT="${IPAD2_SSH_PORT:-22}"
 IPAD3_UDID="${IPAD3_UDID:-}"
 IPAD3_IP="${IPAD3_IP:-}"
 IPAD3_SSH_PASS="${IPAD3_SSH_PASS:-alpine}"
+IPAD3_SSH_PORT="${IPAD3_SSH_PORT:-22}"
 IPAD4_UDID="${IPAD4_UDID:-}"
 IPAD4_IP="${IPAD4_IP:-}"
 IPAD4_SSH_PASS="${IPAD4_SSH_PASS:-alpine}"
+IPAD4_SSH_PORT="${IPAD4_SSH_PORT:-22}"
 UNRAID_HOST="${UNRAID_HOST:-}"
 UNRAID_USER="${UNRAID_USER:-root}"
 
@@ -985,12 +988,13 @@ case "$TARGET" in
     ipad2|ipad3|ipad4)
         # ── Shared jailbroken iPad deploy (SSH over WiFi) ─────────────
         case "$TARGET" in
-            ipad2) _IPAD_LABEL="iPad 2"; _IPAD_IP="$IPAD2_IP"; _IPAD_PASS="$IPAD2_SSH_PASS" ;;
-            ipad3) _IPAD_LABEL="iPad 3"; _IPAD_IP="$IPAD3_IP"; _IPAD_PASS="$IPAD3_SSH_PASS" ;;
-            ipad4) _IPAD_LABEL="iPad 4"; _IPAD_IP="$IPAD4_IP"; _IPAD_PASS="$IPAD4_SSH_PASS" ;;
+            ipad2) _IPAD_LABEL="iPad 2"; _IPAD_IP="$IPAD2_IP"; _IPAD_PASS="$IPAD2_SSH_PASS"; _IPAD_PORT="$IPAD2_SSH_PORT" ;;
+            ipad3) _IPAD_LABEL="iPad 3"; _IPAD_IP="$IPAD3_IP"; _IPAD_PASS="$IPAD3_SSH_PASS"; _IPAD_PORT="$IPAD3_SSH_PORT" ;;
+            ipad4) _IPAD_LABEL="iPad 4"; _IPAD_IP="$IPAD4_IP"; _IPAD_PASS="$IPAD4_SSH_PASS"; _IPAD_PORT="$IPAD4_SSH_PORT" ;;
         esac
         _IPAD_CONTROL_PATH="/tmp/hadashboard-${TARGET}-ssh-$$.sock"
         _SSH_OPTIONS=(
+            -o Port="$_IPAD_PORT"
             -o StrictHostKeyChecking=no
             -o UserKnownHostsFile=/dev/null
             -o HostkeyAlgorithms=ssh-rsa
