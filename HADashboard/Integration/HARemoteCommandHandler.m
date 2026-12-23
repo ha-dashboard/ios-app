@@ -78,6 +78,10 @@ NSString *const HARemoteCommandReloadNotification = @"HARemoteCommandReloadNotif
     }
 }
 
+- (void)forgetSubscription {
+    self.subscriptionId = 0;
+}
+
 #pragma mark - Event Processing
 
 - (void)handleNotificationEvent:(NSDictionary *)eventData {

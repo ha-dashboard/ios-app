@@ -599,6 +599,11 @@
 		6B94941F9235BA0692FFDB2E /* testUnavailableSensor__dark_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = FFC3F9CEABC0E283885E97C6 /* testUnavailableSensor__dark_gradient@2x.png */; };
 		6B96F455BB4F3F95F71499E9 /* HAAuthManagerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */; };
 		7CCAA13FB11D40A59DCD055D /* HAConnectionManagerReconnectTests.m in Sources */ = {isa = PBXBuildFile; fileRef = F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */; };
+		B0B012C280E85DC948BC2931 /* HATemplateSubscriptionsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 24205426287CDF7F4A606C8C /* HATemplateSubscriptionsTests.m */; };
+		6351E8DB3988F6335C80DCFF /* HARecordingWebSocketClient.m in Sources */ = {isa = PBXBuildFile; fileRef = 8A3D86B6DB18A9B14DC96AB2 /* HARecordingWebSocketClient.m */; };
+		1E8645D73D8A77590FB654A3 /* HAConnectionManagerSessionTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */; };
+		351A4F4634FCB6838A334F8A /* HAKioskToastTests.m in Sources */ = {isa = PBXBuildFile; fileRef = FF3C908FA8746F089715B315 /* HAKioskToastTests.m */; };
+		3DBED1A53AB7000BFEE268F8 /* HAAPIClientAuthRetryTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */; };
 		6BC6300209C05DF9EC75F962 /* LOTAnimationTransitionController.m in Sources */ = {isa = PBXBuildFile; fileRef = CA970B15E1105E953813F71B /* LOTAnimationTransitionController.m */; };
 		6C4B482CCCB9C110282C5D4A /* testFanSectionOnHalf_fanSectionOnHalf_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 4D2917F59C7BDFCA221FE701 /* testFanSectionOnHalf_fanSectionOnHalf_gradient@2x.png */; };
 		6CD2012D9CCDD19F44E285A2 /* testFanSectionOff_fanSectionOff_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 2FA67EB46D294664EFFAF26A /* testFanSectionOff_fanSectionOff_gradient@2x.png */; };
@@ -782,6 +787,8 @@
 		8EF9973E30A35AA2B5C82DF8 /* testCoverSectionPartial_coverSectionPartial_dark_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 8527863A8F64DF9C32B4E80E /* testCoverSectionPartial_coverSectionPartial_dark_gradient@2x.png */; };
 		8F42DDB49C4293C480E376D1 /* HAViewPersistenceTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 21E9E5196C3254A941DBB228 /* HAViewPersistenceTests.m */; };
 		8F8364A87419BED13E8974F6 /* HAProximityWakeController.m in Sources */ = {isa = PBXBuildFile; fileRef = 381DEC5D4D7D251DE64F58A4 /* HAProximityWakeController.m */; };
+		DF4892E0BFD11D72B7D48997 /* HAViewSwipeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 313D76365293305832478741 /* HAViewSwipeTests.m */; };
+		164D85198B582AB4EE5A4614 /* HAViewSwipeController.m in Sources */ = {isa = PBXBuildFile; fileRef = B5705645DE10AE959681E14C /* HAViewSwipeController.m */; };
 		8F9091A8E13C9639619790FC /* testPersonGlance_default__dark_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 8D52A94DDE9F7BD1AD1C7732 /* testPersonGlance_default__dark_gradient@2x.png */; };
 		8FA4D81E5BB9C27823F99856 /* testAutomationTile_iconOverride__dark_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 536DC1A09834B541D2766E26 /* testAutomationTile_iconOverride__dark_gradient@2x.png */; };
 		8FB612C832CEF14BE5B48EA0 /* HASoftwareBlur.m in Sources */ = {isa = PBXBuildFile; fileRef = 0BF1A7E42F31D3E1633EE919 /* HASoftwareBlur.m */; };
@@ -1053,6 +1060,7 @@
 		C268E0DA35EE09D8861F74B6 /* testDetailViewDefault_detailViewDefault_gradient@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 3917103E2349188F308EE7F2 /* testDetailViewDefault_detailViewDefault_gradient@2x.png */; };
 		C282826C207F6710B0193CD5 /* fog-day.json in Resources */ = {isa = PBXBuildFile; fileRef = 5F401C00A70F25A271EE501B /* fog-day.json */; };
 		C2BD3F6B693CDD013FB84FC0 /* HAAPIClient.m in Sources */ = {isa = PBXBuildFile; fileRef = 425C0ABCCCC9ACB1A5264B16 /* HAAPIClient.m */; };
+		77D05A8FFB4ED14DBBE93280 /* HATemplateSubscriptions.m in Sources */ = {isa = PBXBuildFile; fileRef = 58855062B04D27B3FFEABE77 /* HATemplateSubscriptions.m */; };
 		C2D5CD3B5FF6B8A69246FBE9 /* HAAlarmEntityCell.m in Sources */ = {isa = PBXBuildFile; fileRef = 3528E4A4DB962F09F287AE50 /* HAAlarmEntityCell.m */; };
 		C2EF29664F7C5F11ADA302DF /* testInputDateTimeTile_default__light@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 39BD58CB51AB6404B48EB94D /* testInputDateTimeTile_default__light@2x.png */; };
 		C2F25FFFF79D7482E9ADCE36 /* dust-day.json in Resources */ = {isa = PBXBuildFile; fileRef = 514C8E8DA822E6D289D735F7 /* dust-day.json */; };
@@ -1610,6 +1618,7 @@
 		2168FDE8A9AE310413F2D562 /* HAEntity+Fan.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "HAEntity+Fan.m"; sourceTree = "<group>"; };
 		2187B75345FB8B2104865A3F /* testMediaPlayerButton_default__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testMediaPlayerButton_default__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		21E9E5196C3254A941DBB228 /* HAViewPersistenceTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAViewPersistenceTests.m; sourceTree = "<group>"; };
+		313D76365293305832478741 /* HAViewSwipeTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAViewSwipeTests.m; sourceTree = "<group>"; };
 		2256B0DAFA43F60138E7F678 /* testSensorSectionHumidity_sensorSectionHumidity_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSensorSectionHumidity_sensorSectionHumidity_gradient@2x.png"; sourceTree = "<group>"; };
 		227DE0E2406118A5582524EA /* testLightSectionOff_lightSectionOff_light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testLightSectionOff_lightSectionOff_light@2x.png"; sourceTree = "<group>"; };
 		22A4B18DACA244624CF8F1F5 /* testCounterLow__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testCounterLow__dark_gradient@2x.png"; sourceTree = "<group>"; };
@@ -1626,6 +1635,7 @@
 		24B7AA90268E37D8EA333962 /* CGGeometry+LOTAdditions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "CGGeometry+LOTAdditions.h"; sourceTree = "<group>"; };
 		24C6181C30C23DE5F46603CC /* testGlanceStateColor_glanceStateColor_light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testGlanceStateColor_glanceStateColor_light@2x.png"; sourceTree = "<group>"; };
 		25440E4F5FCE1D8BD1FAFCA2 /* HAProximityWakeController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HAProximityWakeController.h; sourceTree = "<group>"; };
+		01CEE52DBE652CD5FB15E8D5 /* HAViewSwipeController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HAViewSwipeController.h; sourceTree = "<group>"; };
 		254B41AE2145E680BBECE90E /* testHeadingCellStandalone_12col@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testHeadingCellStandalone_12col@2x.png"; sourceTree = "<group>"; };
 		258F79C5609D3A6EB2835092 /* testSceneDefault_sceneDefault_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSceneDefault_sceneDefault_gradient@2x.png"; sourceTree = "<group>"; };
 		25A23BBB01EFF935B0E6A107 /* HATileFeatureTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HATileFeatureTests.m; sourceTree = "<group>"; };
@@ -1733,6 +1743,7 @@
 		379DC05AF6C09238925111A5 /* testPersonTile_default__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testPersonTile_default__light@2x.png"; sourceTree = "<group>"; };
 		37A8236E8EDA7FD2E89C8678 /* HALockEntityCell.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HALockEntityCell.h; sourceTree = "<group>"; };
 		381DEC5D4D7D251DE64F58A4 /* HAProximityWakeController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAProximityWakeController.m; sourceTree = "<group>"; };
+		B5705645DE10AE959681E14C /* HAViewSwipeController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAViewSwipeController.m; sourceTree = "<group>"; };
 		382495084A1B966E78CF225E /* testTileSwitch__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testTileSwitch__light@2x.png"; sourceTree = "<group>"; };
 		382BF077E2DCABE92A508E63 /* testSideBySide_9plus3_Thermostat_Vacuum_9plus3_thermostat_vacuum_light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSideBySide_9plus3_Thermostat_Vacuum_9plus3_thermostat_vacuum_light@2x.png"; sourceTree = "<group>"; };
 		3874F216CF8574854509B9F8 /* testGaugeNarrowTextScaling__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testGaugeNarrowTextScaling__light@2x.png"; sourceTree = "<group>"; };
@@ -1803,6 +1814,7 @@
 		42334FB16A76316C0BB975A5 /* testDetailViewFan_detailViewFan_dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testDetailViewFan_detailViewFan_dark_gradient@2x.png"; sourceTree = "<group>"; };
 		423FDDCCD8B150C2CCCD9A8B /* testSensorTemperature__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSensorTemperature__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		425C0ABCCCC9ACB1A5264B16 /* HAAPIClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAAPIClient.m; sourceTree = "<group>"; };
+		58855062B04D27B3FFEABE77 /* HATemplateSubscriptions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HATemplateSubscriptions.m; sourceTree = "<group>"; };
 		42638F033E642723A2EFEBE8 /* testVacuumTile_commands__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testVacuumTile_commands__light@2x.png"; sourceTree = "<group>"; };
 		427F90DFA659547333AA1515 /* HALightEntityCell.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HALightEntityCell.h; sourceTree = "<group>"; };
 		42EDEDC0486AEE4F162ED58B /* testSceneButton_default__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSceneButton_default__light@2x.png"; sourceTree = "<group>"; };
@@ -1919,6 +1931,7 @@
 		5568DB6B77EA62BE4D65CD2F /* HAURLSessionRedirectGuard.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HAURLSessionRedirectGuard.h; sourceTree = "<group>"; };
 		55A663AB7C65725C76FF1C30 /* HAInputTextEntityCell.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAInputTextEntityCell.m; sourceTree = "<group>"; };
 		55AF769DA3EB8112C914900E /* HAAPIClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HAAPIClient.h; sourceTree = "<group>"; };
+		333FC2EF59A7BEEE0E56C140 /* HATemplateSubscriptions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HATemplateSubscriptions.h; sourceTree = "<group>"; };
 		55C81C548C0C6BA9B67D53F7 /* testUnavailableSwitch__gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testUnavailableSwitch__gradient@2x.png"; sourceTree = "<group>"; };
 		55CB54E6F159D37CB2E6155D /* testUnavailableSensor__light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testUnavailableSensor__light@2x.png"; sourceTree = "<group>"; };
 		55DD4FD1FC9EF9C35BCBF48E /* LOTCacheProvider.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = LOTCacheProvider.m; sourceTree = "<group>"; };
@@ -2331,6 +2344,7 @@
 		95E9CEE40715AB81D8E430AE /* testWeatherCloudy__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testWeatherCloudy__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		960CAE33D55B60457B5BA859 /* testButtonPressed__gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testButtonPressed__gradient@2x.png"; sourceTree = "<group>"; };
 		96430275DA9C1A3D906305F4 /* HASnapshotTestHelpers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HASnapshotTestHelpers.h; sourceTree = "<group>"; };
+		4A8A8897F8E51FAD75AC05F0 /* HARecordingWebSocketClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HARecordingWebSocketClient.h; sourceTree = "<group>"; };
 		965C4F32A25766BEE1689EB9 /* testLightOnBrightness__gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testLightOnBrightness__gradient@2x.png"; sourceTree = "<group>"; };
 		96622324BC5C2A1A415A414C /* testSensorTile_iconOverride__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testSensorTile_iconOverride__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		9698C1AA77AA30DCFAE471B2 /* testClockWeatherSunny__gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testClockWeatherSunny__gradient@2x.png"; sourceTree = "<group>"; };
@@ -2411,6 +2425,11 @@
 		A32996F87672A187C4CF188A /* testButtonRowLockLocked_buttonRowLockLocked_light@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testButtonRowLockLocked_buttonRowLockLocked_light@2x.png"; sourceTree = "<group>"; };
 		A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAAuthManagerTests.m; sourceTree = "<group>"; };
 		F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAConnectionManagerReconnectTests.m; sourceTree = "<group>"; };
+		24205426287CDF7F4A606C8C /* HATemplateSubscriptionsTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HATemplateSubscriptionsTests.m; sourceTree = "<group>"; };
+		8A3D86B6DB18A9B14DC96AB2 /* HARecordingWebSocketClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HARecordingWebSocketClient.m; sourceTree = "<group>"; };
+		045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAConnectionManagerSessionTests.m; sourceTree = "<group>"; };
+		FF3C908FA8746F089715B315 /* HAKioskToastTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAKioskToastTests.m; sourceTree = "<group>"; };
+		32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAAPIClientAuthRetryTests.m; sourceTree = "<group>"; };
 		A345DD3250B3C5096F3E8A4D /* testUpdateTile_default__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testUpdateTile_default__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		A3A72371865D8132CD013A83 /* testInputDateTimeScTime__dark_gradient@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "testInputDateTimeScTime__dark_gradient@2x.png"; sourceTree = "<group>"; };
 		A3D0DE3B817C4D80B6DB76EC /* HAButtonEntityCell.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = HAButtonEntityCell.m; sourceTree = "<group>"; };
@@ -3998,6 +4017,8 @@
 				6580FE39A826CE0764F1BC23 /* HALoginViewController.m */,
 				25440E4F5FCE1D8BD1FAFCA2 /* HAProximityWakeController.h */,
 				381DEC5D4D7D251DE64F58A4 /* HAProximityWakeController.m */,
+				01CEE52DBE652CD5FB15E8D5 /* HAViewSwipeController.h */,
+				B5705645DE10AE959681E14C /* HAViewSwipeController.m */,
 				86FBE42E1558876346C054CA /* HASettingsViewController.h */,
 				2AD88657773756D0FB73EABF /* HASettingsViewController.m */,
 			);
@@ -4352,7 +4373,9 @@
 			isa = PBXGroup;
 			children = (
 				55AF769DA3EB8112C914900E /* HAAPIClient.h */,
+				333FC2EF59A7BEEE0E56C140 /* HATemplateSubscriptions.h */,
 				425C0ABCCCC9ACB1A5264B16 /* HAAPIClient.m */,
+				58855062B04D27B3FFEABE77 /* HATemplateSubscriptions.m */,
 				FAA406AF27A5D734A9B2DA62 /* HACameraRegistrationManager.h */,
 				5753921C664BF976733932B2 /* HACameraRegistrationManager.m */,
 				7376E6E3086B763C5C48BE5A /* HAConnectionManager.h */,
@@ -4622,6 +4645,11 @@
 				A32A8C2A29737730F1A99472 /* HAAuthManagerTests.m */,
 				328789DB337D0797BCDCDD9D /* HABaseSnapshotTestCase.h */,
 				F87E71BFDE104BC7A4124833 /* HAConnectionManagerReconnectTests.m */,
+				24205426287CDF7F4A606C8C /* HATemplateSubscriptionsTests.m */,
+				8A3D86B6DB18A9B14DC96AB2 /* HARecordingWebSocketClient.m */,
+				045A2A00D551A8514AE2BCFA /* HAConnectionManagerSessionTests.m */,
+				FF3C908FA8746F089715B315 /* HAKioskToastTests.m */,
+				32BC8AF2A7693822ED3044CE /* HAAPIClientAuthRetryTests.m */,
 				CB202B450A9EBD9E273426E3 /* HABaseSnapshotTestCase.m */,
 				6A4ADBBFFA9D4D28AD62F59F /* HACacheTests.m */,
 				F30D442A27A89349EF13EF46 /* HACameraHLSTests.m */,
@@ -4658,6 +4686,7 @@
 				5FF8F8BBB33554C15CB8B8E3 /* HAScreenshotTriggerTests.m */,
 				C432ACD4D867243A79F62F3D /* HASensorSnapshotTests.m */,
 				96430275DA9C1A3D906305F4 /* HASnapshotTestHelpers.h */,
+				4A8A8897F8E51FAD75AC05F0 /* HARecordingWebSocketClient.h */,
 				EE9C4C72189AA85B5EC9ED55 /* HASnapshotTestHelpers.m */,
 				E55910827E237DD819C750FF /* HAStateLocalizerTests.m */,
 				395E6D29E1144404119445B5 /* HAStreamingTests.m */,
@@ -4669,6 +4698,7 @@
 				35EEE3AA0C1CEE30348CC3F1 /* HAClockCardTests.m */,
 				E1CCD0813B724C118219979F /* HAUnsupportedCardTests.m */,
 				21E9E5196C3254A941DBB228 /* HAViewPersistenceTests.m */,
+				313D76365293305832478741 /* HAViewSwipeTests.m */,
 				4600991AD01B41F78DB61EBC /* HAWeatherEntityCellTests.m */,
 				45912C74E1BF4A5394B9F6C9 /* HAWeatherForecastParserTests.m */,
 				C1BB9C3B8E916A2F22D8696F /* Info.plist */,
@@ -6121,6 +6151,11 @@
 				6B96F455BB4F3F95F71499E9 /* HAAuthManagerTests.m in Sources */,
 				DA435C75D5CFF7853B085407 /* HABaseSnapshotTestCase.m in Sources */,
 				7CCAA13FB11D40A59DCD055D /* HAConnectionManagerReconnectTests.m in Sources */,
+				B0B012C280E85DC948BC2931 /* HATemplateSubscriptionsTests.m in Sources */,
+				6351E8DB3988F6335C80DCFF /* HARecordingWebSocketClient.m in Sources */,
+				1E8645D73D8A77590FB654A3 /* HAConnectionManagerSessionTests.m in Sources */,
+				351A4F4634FCB6838A334F8A /* HAKioskToastTests.m in Sources */,
+				3DBED1A53AB7000BFEE268F8 /* HAAPIClientAuthRetryTests.m in Sources */,
 				0ABD799AC8AFA8C64D8F29E4 /* HACacheTests.m in Sources */,
 				7E713793F923745BFD9D8C93 /* HACameraHLSTests.m in Sources */,
 				D1159FB81724A845F116D1BE /* HAClassicLayoutTests.m in Sources */,
@@ -6168,6 +6203,7 @@
 				FA0C237F75B417A3E37BBBC1 /* HATileFeatureSnapshotTests.m in Sources */,
 				739078C313CA9F70B458A2D5 /* HATileFeatureTests.m in Sources */,
 				8F42DDB49C4293C480E376D1 /* HAViewPersistenceTests.m in Sources */,
+				DF4892E0BFD11D72B7D48997 /* HAViewSwipeTests.m in Sources */,
 				968CE03782E0520EAD637BA0 /* UIApplication+KeyWindow.h in Sources */,
 				2DC686BB92D529B692F3CE54 /* UIApplication+KeyWindow.m in Sources */,
 				928B333D60D2AF34AC11C934 /* UIImage+Compare.h in Sources */,
@@ -6187,6 +6223,7 @@
 				03934F21756ACEBE4FD6B5C6 /* CGGeometry+LOTAdditions.m in Sources */,
 				97F5CDF85A43EAC765975DCD /* HAAACEncoder.m in Sources */,
 				C2BD3F6B693CDD013FB84FC0 /* HAAPIClient.m in Sources */,
+				77D05A8FFB4ED14DBBE93280 /* HATemplateSubscriptions.m in Sources */,
 				2BE5D6E9645C0264C99BA803 /* HAAction.m in Sources */,
 				2E1691C280F96B4383EB0D17 /* HAActionDispatcher.m in Sources */,
 				C2D5CD3B5FF6B8A69246FBE9 /* HAAlarmEntityCell.m in Sources */,
@@ -6286,6 +6323,7 @@
 				38F8169FFA64FFA9635128A2 /* HAPersonEntityCell.m in Sources */,
 				75714986505624EA918DDACA /* HAPictureGlanceCardCell.m in Sources */,
 				8F8364A87419BED13E8974F6 /* HAProximityWakeController.m in Sources */,
+				164D85198B582AB4EE5A4614 /* HAViewSwipeController.m in Sources */,
 				53B668B913D8E8BA5A65C748 /* HARTSPCredentialManager.m in Sources */,
 				AA882AEDC0D0DF831B8D70E9 /* HARTSPServer.m in Sources */,
 				22D12E429523F54D75C9801C /* HARemoteCommandHandler.m in Sources */,

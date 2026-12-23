@@ -22,6 +22,7 @@ NSString *const HAConnectionManagerDidReceiveAllStatesNotification  = @"HAConnec
 NSString *const HAConnectionManagerDidReceiveLovelaceNotification   = @"HAConnectionManagerDidReceiveLovelace";
 NSString *const HAConnectionManagerDidReceiveDashboardListNotification = @"HAConnectionManagerDidReceiveDashboardList";
 NSString *const HAConnectionManagerDidReceiveRegistriesNotification    = @"HAConnectionManagerDidReceiveRegistries";
+NSString *const HAConnectionManagerCurrentUserDidChangeNotification    = @"HAConnectionManagerCurrentUserDidChange";
 NSString *const HAConnectionManagerHADidStartNotification             = @"HAConnectionManagerHADidStart";
 
 // Reconnect backoff: delay doubles each attempt (2, 4, 8, 16s...) until it
@@ -73,6 +74,8 @@ static const NSTimeInterval kReconnectMaxInterval  = 60.0;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, void (^)(id, NSError *)> *pendingCompletions;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, void (^)(NSDictionary *)> *eventHandlers; // subscriptionId -> handler
 @property (nonatomic, assign, readwrite) BOOL showingCachedData;
+@property (nonatomic, assign, readwrite) BOOL currentUserIsAdmin;
+@property (nonatomic, assign, readwrite) BOOL currentUserIsKnown;
 @property (nonatomic, copy) NSString *lastConnectedServerURL; // detect server URL change
 
 - (void)openWebSocketConnection;
@@ -184,6 +187,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     self.apiClient = [[HAAPIClient alloc] initWithBaseURL:auth.restBaseURL token:auth.accessToken];
 
     // Set up WebSocket client
+    [self dropRequestsAndSubscriptions]; // a client being replaced reports no disconnect
     self.wsClient = [[HAWebSocketClient alloc] initWithURL:auth.webSocketURL token:auth.accessToken];
     self.wsClient.delegate = self;
     [self.wsClient connect];
@@ -317,18 +321,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     [self stopReachabilityMonitoring];
     [self.wsClient disconnect];
 
-    // Clear event subscription handlers (subscriptions invalidated on disconnect)
-    [self.eventHandlers removeAllObjects];
-
-    // Fail all pending completion handlers so callers don't hang indefinitely
-    NSDictionary<NSNumber *, void (^)(id, NSError *)> *pending = [self.pendingCompletions copy];
-    [self.pendingCompletions removeAllObjects];
-    NSError *disconnectError = [NSError errorWithDomain:@"HAConnectionManager" code:-3
-        userInfo:@{NSLocalizedDescriptionKey: @"Disconnected"}];
-    for (NSNumber *key in pending) {
-        void (^completion)(id, NSError *) = pending[key];
-        completion(nil, disconnectError);
-    }
+    [self dropRequestsAndSubscriptions];
     self.wsClient = nil;
     self.apiClient = nil;
     self.connected = NO;
@@ -359,6 +352,25 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     self.entityRegistryMessageId = 0;
     self.deviceRegistryMessageId = 0;
     self.floorRegistryMessageId = 0;
+}
+
+/// Forget everything tied to the current socket. Message ids start at 1 again
+/// on the next one, so a handler or completion left behind would receive an
+/// unrelated subscription's events or another command's result.
+- (void)dropRequestsAndSubscriptions {
+    self.currentUserIsAdmin = NO;
+    self.currentUserIsKnown = NO;
+    [self.eventHandlers removeAllObjects];
+
+    // Fail pending completion handlers so callers don't hang indefinitely
+    NSDictionary<NSNumber *, void (^)(id, NSError *)> *pending = [self.pendingCompletions copy];
+    [self.pendingCompletions removeAllObjects];
+    NSError *disconnectError = [NSError errorWithDomain:@"HAConnectionManager" code:-3
+        userInfo:@{NSLocalizedDescriptionKey: @"Disconnected"}];
+    for (NSNumber *key in pending) {
+        void (^completion)(id, NSError *) = pending[key];
+        completion(nil, disconnectError);
+    }
 }
 
 - (void)clearEntityStore {
@@ -461,6 +473,36 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     } else {
         HALogW(@"conn", @"Cannot fetch dashboard list — WebSocket not authenticated");
     }
+}
+
+- (void)fetchCurrentUser {
+    __weak typeof(self) weakSelf = self;
+    [self sendCommand:@{@"type": @"auth/current_user"} completion:^(id result, NSError *error) {
+        typeof(self) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        // The connection dropped; the next one asks again.
+        if (error && error.code != HAConnectionManagerErrorCommandRefused) return;
+
+        NSString *userId = [result isKindOfClass:[NSDictionary class]] ? result[@"id"] : nil;
+        BOOL hasUser = [userId isKindOfClass:[NSString class]] && userId.length > 0;
+        if (hasUser) {
+            strongSelf.currentUserIsAdmin = [result[@"is_admin"] isEqual:@YES];
+            strongSelf.currentUserIsKnown = YES;
+        }
+
+        // Home Assistant refuses this event to other users and logs an error
+        // for each attempt. Without it, cameras still recover on their own
+        // state changes after a restart.
+        if (strongSelf.currentUserIsAdmin || !strongSelf.currentUserIsKnown) {
+            [strongSelf subscribeToHomeAssistantStarted];
+        }
+
+        HAAuthManager *auth = [HAAuthManager sharedManager];
+        if (!hasUser || [userId isEqualToString:auth.currentUserId]) return;
+        [auth saveCurrentUserId:userId];
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:HAConnectionManagerCurrentUserDidChangeNotification object:strongSelf];
+    }];
 }
 
 - (void)fetchLovelaceConfig:(NSString *)urlPath {
@@ -675,21 +717,6 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     if (completion) {
         self.pendingCompletions[@(msgId)] = [completion copy];
     }
-}
-
-- (void)renderTemplate:(NSString *)templateString
-            completion:(void (^)(NSString *rendered, NSError *error))completion {
-    if (!self.apiClient) {
-        NSError *error = [NSError errorWithDomain:@"HAConnectionManager" code:-4
-            userInfo:@{NSLocalizedDescriptionKey: @"Home Assistant is not connected"}];
-        if (completion) completion(nil, error);
-        return;
-    }
-    [self.apiClient renderTemplate:templateString completion:^(id response, NSError *error) {
-        if (completion) {
-            completion([response isKindOfClass:[NSString class]] ? response : nil, error);
-        }
-    }];
 }
 
 - (NSInteger)subscribeToEventType:(NSString *)eventType
@@ -1172,6 +1199,8 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
            completion:^(id result, NSError *error) {
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
+        // Dropped mid-request: keep the current language; connecting asks again.
+        if (error && !strongSelf.isConnected) return;
 
         NSString *userDataLanguage = nil;
         if ([result isKindOfClass:[NSDictionary class]]) {
@@ -1197,6 +1226,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
                       completion:^(id configResult, NSError *configError) {
             typeof(self) strongSelf2 = weakSelf;
             if (!strongSelf2) return;
+            if (configError && !strongSelf2.isConnected) return;
 
             NSString *configLanguage = nil;
             if ([configResult isKindOfClass:[NSDictionary class]]) {
@@ -1241,6 +1271,18 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     }];
 }
 
+/// homeassistant_started fires after all integrations are loaded, signalling
+/// that camera entities are ready.
+- (void)subscribeToHomeAssistantStarted {
+    __weak typeof(self) weakSelf = self;
+    [self subscribeToEventType:@"homeassistant_started" handler:^(NSDictionary *eventData) {
+        HALogI(@"conn", @"Home Assistant started — all integrations loaded");
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:HAConnectionManagerHADidStartNotification
+                          object:weakSelf];
+    }];
+}
+
 #pragma mark - HAWebSocketClientDelegate
 
 - (void)webSocketClientDidConnect:(HAWebSocketClient *)client {
@@ -1260,15 +1302,8 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     // Subscribe to dashboard config changes (for auto-reload)
     [client subscribeToLovelaceUpdates];
 
-    // Subscribe to HA lifecycle — homeassistant_started fires after all
-    // integrations are loaded, signalling that camera entities are ready.
-    __weak typeof(self) weakSelf = self;
-    [self subscribeToEventType:@"homeassistant_started" handler:^(NSDictionary *eventData) {
-        HALogI(@"conn", @"Home Assistant started — all integrations loaded");
-        [[NSNotificationCenter defaultCenter]
-            postNotificationName:HAConnectionManagerHADidStartNotification
-                          object:weakSelf];
-    }];
+    // Before the Lovelace config, whose views can be limited to some users
+    [self fetchCurrentUser];
 
     // Fetch available dashboards list
     [self fetchDashboardList];
@@ -1322,7 +1357,7 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
             } else {
                 NSDictionary *errDict = message[@"error"];
                 NSString *errMsg = [errDict isKindOfClass:[NSDictionary class]] ? errDict[@"message"] : @"Unknown error";
-                NSError *err = [NSError errorWithDomain:@"HAConnectionManager" code:-2
+                NSError *err = [NSError errorWithDomain:@"HAConnectionManager" code:HAConnectionManagerErrorCommandRefused
                     userInfo:@{NSLocalizedDescriptionKey: errMsg ?: @"Unknown error"}];
                 completion(nil, err);
             }
@@ -1614,6 +1649,9 @@ static void HAConnectionManagerReachabilityCallback(SCNetworkReachabilityRef tar
     HALogW(@"conn", @"WebSocket disconnected: %@", error);
 
     self.connected = NO;
+    // A late report from a client that was already replaced must not drop the
+    // new client's requests.
+    if (client == self.wsClient) [self dropRequestsAndSubscriptions];
 
     [self.delegate connectionManager:self didDisconnectWithError:error];
     [[NSNotificationCenter defaultCenter]

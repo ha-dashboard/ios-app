@@ -1208,51 +1208,33 @@ entities enter the live-state subscription set — today they do not
 
 ### 4.3 Templates
 
-Today: `-[HAConnectionManager renderTemplate:completion:]`
-(`HADashboard/Networking/HAConnectionManager.h:78-81`) is a **one-shot REST
-`POST /api/template`** (`HADashboard/Networking/HAAPIClient.m:84-100`). There is **no**
-`subscribe_template` / `render_template` anywhere (verified by grep). The only call site is
-the markdown card (`HADashboardViewController.m:2406-2459`), which already implements most
-of what Mushroom needs:
-- group items **by template string** so one request serves many cards (`:2410-2424`);
-- in-flight dedup via `pendingMarkdownTemplateStrings` (`:2426-2440`);
-- a **static dependency filter**: the parser regex-extracts entity IDs from the template
-  (`HALovelaceParser.m:305-311`, matching `state_attr|states|is_state`) into
-  `markdown_template_dependencies`, and a state change for an unrelated entity skips the
-  render (`:2420-2423`);
-- on error, keep the last content rather than blanking (`:2444-2447`).
+Today (since 1.4.0): `HATemplateSubscriptions` (`HADashboard/Networking/`) keeps one WebSocket
+`render_template` subscription per distinct template on the current view, and Home Assistant
+pushes each new result. The earlier one-shot REST `POST /api/template` path was removed: that
+endpoint is for administrators only, and its 401 for other users counts as a failed login
+(#33). The only user is the markdown card, which already gets most of what Mushroom needs:
+- one subscription **per template string** serves many cards;
+- results are cached and reapplied across dashboard rebuilds;
+- changed cards reload through the `pendingReloadPaths` coalescer, not `reloadData`;
+- a refused template is not retried until the next connection, and the last content stays on
+  a later error.
 
 Gaps for Mushroom, and the proposal:
 
-1. **No result cache and no debounce.** A burst of state changes issues a burst of
-   distinct renders. Add an `HATemplateManager` that owns a bounded result cache keyed by
-   `(template, entity)` — **200 entries, mirroring Bubble's own `remembered` map** — plus a
-   coalescing timer reusing the dashboard's existing 0.3 s reload coalescer
-   (`HADashboardViewController.m:2519-2545`).
-2. **A full `reloadData` per batch** (`:2449-2458`). A Mushroom-template-heavy dashboard
-   would thrash this on an iPad 2. Route template results through the existing
-   `pendingReloadPaths` coalescer so only the affected visible cells reload.
-3. **Transport.** Upstream (both projects) uses the WebSocket `render_template`
-   subscription: the server pushes on change, so there is no polling and no dependency
-   regex. `HAConnectionManager` already has the generic plumbing
-   (`-subscribeWithCommand:handler:completion:`, `.m:629-640`). **This is Open decision
-   D3.** My recommendation: **REST one-shot for Phase 1** (reuses a proven path, zero new
-   subscription lifecycle, bounded by the dependency filter), with a hard cap of
-   **N distinct templates per dashboard** (suggest 20) above which templates render once
-   and then stop refreshing, with the cap surfaced in the unsupported-card diagnostics.
-   Move to `render_template` subscriptions only if parity testing shows staleness, because
-   on an iPad 2 one subscription per template per card is the more dangerous failure mode.
+1. **Remembered results.** Text is kept only while its template is active, so returning to a
+   view shows an empty card until the first push. Bubble keeps a `remembered` map of 200
+   entries; add a bounded equivalent if the gap is visible.
+2. **Subscription budget.** Add a hard cap of **N distinct templates per dashboard** (suggest
+   20), surfaced in the unsupported-card diagnostics: many subscriptions are the risk on an
+   iPad 2.
+3. **Transport.** Settled: `render_template` subscriptions, as in both upstreams (**D3**).
 4. **Template detection** must match upstream exactly: `{{` or `{%` for the v5 card and
    Bubble (`jinja.js:11-13`), the looser `includes("{")` for the legacy card, the template
    chip and the title card.
-5. **Variables.** Upstream passes `{config, user, entity, area}`. The REST
-   `POST /api/template` endpoint accepts only `{"template": …}`
-   (`HAAPIClient.m:91-93`), so `entity`-dependent templates must be **textually
-   pre-bound** — i.e. substitute the entity id into the template before sending — or
-   migrated to the WebSocket path, which accepts `variables`. This is a concrete argument
-   for D3 choosing subscriptions, and a correctness risk if REST is chosen: a template
-   referencing `entity` would silently render wrong. **Flagged as the single biggest
-   open technical risk in this plan.**
+5. **Variables.** Upstream passes `{config, user, entity, area}`. `HATemplateSubscriptions`
+   sends none yet, so a template referencing `entity` would silently render wrong.
+   `render_template` accepts `variables`: add them, and key subscriptions by
+   `(template, variables)` instead of the template alone.
 6. A templated `name` that renders empty must show **empty**, not the friendly name
    (Bubble `getName`, `src/tools/utils.js:365-379`).
 
@@ -1583,7 +1565,7 @@ most of the user-visible win; everything after Phase 3 is **D1**.
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| **Template `variables` cannot be passed over REST** (§4.3.5) — an `entity`-referencing template would render silently wrong | **High** | Resolve D3 before Phase 3. Either pre-bind textually with a correctness proof, or implement `render_template` subscriptions. Do not ship a silent wrong answer |
+| **Template `variables` are not sent yet** (§4.3.5) — an `entity`-referencing template would render silently wrong | **High** | Send `variables` with the `render_template` subscription before Phase 3. Do not ship a silent wrong answer |
 | **No real-world card list** — the ordering after the 3 live Mushroom types is assumption-driven | High | Phase 0 asks psolyca; the unsupported-card placeholder makes the next report precise |
 | **iPad 2 regression**: 15 new cell types, template renders, more subscribed entities | High | One base class not 15; cap distinct templates; route template results through the 0.3 s coalescer instead of `reloadData`; measure with `HAPerfMonitor` on a physical iPad 2 each phase |
 | **Upstream churn** — Mushroom at 5.2.3 already rewrote its template card; Bubble is at 3.4.1 with heavy pop-up refactoring | Medium | Pin the surveyed commits (`ceefff0`, v3.4.1) in the plan; treat option tables as versioned; re-survey before each phase |
@@ -1616,15 +1598,10 @@ implement only the v5 card. **Recommendation: legacy anatomy natively + v5 onto
 `HATileEntityCell`**, since the app already has a mature tile cell with `features`.
 
 **D3 — Template transport, and what to do about `variables`.**
-REST `POST /api/template` is proven here but accepts no `variables`
-(`HAAPIClient.m:91-93`), so `entity`-dependent templates need textual pre-binding — a
-correctness risk. WebSocket `render_template` matches both upstreams and supports
-`variables`, but adds per-template subscription lifecycle on a 512 MB device.
-**Recommendation: implement the WebSocket path for Phase 3** despite the extra work,
-because the REST route's failure mode is a silently wrong label — precisely the class of
-bug that started this. Pair it with the bounded cache, a hard per-dashboard cap, and the
-grace-period/remembered-result design Bubble already proves
-(`src/tools/render-template.js`).
+Transport is settled: 1.4.0 replaced REST with WebSocket `render_template` subscriptions
+(§4.3), because REST refuses users who are not administrators. **Still to do for Phase 3:**
+pass `variables`, and add the per-dashboard cap and the remembered results that Bubble
+already proves (`src/tools/render-template.js`).
 
 **D4 — Pop-up fidelity.**
 Bubble's pop-up is its largest feature: **four** `popup_mode`s (`default`, `fit-content`,

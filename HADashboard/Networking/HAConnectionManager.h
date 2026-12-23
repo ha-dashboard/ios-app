@@ -12,7 +12,12 @@ extern NSString *const HAConnectionManagerDidReceiveAllStatesNotification;    //
 extern NSString *const HAConnectionManagerDidReceiveLovelaceNotification;     // userInfo: @{@"dashboard": HALovelaceDashboard}
 extern NSString *const HAConnectionManagerDidReceiveDashboardListNotification; // userInfo: @{@"dashboards": NSArray}
 extern NSString *const HAConnectionManagerDidReceiveRegistriesNotification;    // userInfo: nil (registries ready)
+extern NSString *const HAConnectionManagerCurrentUserDidChangeNotification;    // userInfo: nil (see HAAuthManager currentUserId)
 extern NSString *const HAConnectionManagerHADidStartNotification;              // userInfo: nil (HA fully started, all integrations loaded)
+
+/// Code of the error for a command that Home Assistant itself refused, as
+/// opposed to one that a lost connection left unanswered.
+static const NSInteger HAConnectionManagerErrorCommandRefused = -2;
 
 @protocol HAConnectionManagerDelegate <NSObject>
 @optional
@@ -35,6 +40,13 @@ extern NSString *const HAConnectionManagerHADidStartNotification;              /
 @property (nonatomic, readonly) BOOL showingCachedData;
 
 + (instancetype)sharedManager;
+
+/// YES once Home Assistant has described the signed-in user on this connection.
+/// Their id is kept in HAAuthManager's currentUserId.
+@property (nonatomic, readonly) BOOL currentUserIsKnown;
+
+/// Whether that user is an administrator. NO while currentUserIsKnown is NO.
+@property (nonatomic, readonly) BOOL currentUserIsAdmin;
 
 /// Load cached entity states and dashboard config from disk into memory.
 /// Call before connect to enable instant launch from cache.
@@ -74,11 +86,6 @@ extern NSString *const HAConnectionManagerHADidStartNotification;              /
 /// The completion block is called on the main queue with (result, error).
 - (void)sendCommand:(NSDictionary *)command
          completion:(void (^)(id result, NSError *error))completion;
-
-/// Render a Jinja template through the authenticated Home Assistant API.
-/// The completion is called on the main queue with rendered plain text.
-- (void)renderTemplate:(NSString *)templateString
-            completion:(void (^)(NSString *rendered, NSError *error))completion;
 
 /// Get a cached entity by ID
 - (HAEntity *)entityForId:(NSString *)entityId;

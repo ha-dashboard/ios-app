@@ -84,12 +84,15 @@ IPAD_PRO_DEVICECTL_ID="${IPAD_PRO_DEVICECTL_ID:-}"
 IPAD2_UDID="${IPAD2_UDID:-}"
 IPAD2_IP="${IPAD2_IP:-}"
 IPAD2_SSH_PASS="${IPAD2_SSH_PASS:-alpine}"
+IPAD2_SSH_PORT="${IPAD2_SSH_PORT:-22}"
 IPAD3_UDID="${IPAD3_UDID:-}"
 IPAD3_IP="${IPAD3_IP:-}"
 IPAD3_SSH_PASS="${IPAD3_SSH_PASS:-alpine}"
+IPAD3_SSH_PORT="${IPAD3_SSH_PORT:-22}"
 IPAD4_UDID="${IPAD4_UDID:-}"
 IPAD4_IP="${IPAD4_IP:-}"
 IPAD4_SSH_PASS="${IPAD4_SSH_PASS:-alpine}"
+IPAD4_SSH_PORT="${IPAD4_SSH_PORT:-22}"
 UNRAID_HOST="${UNRAID_HOST:-}"
 UNRAID_USER="${UNRAID_USER:-root}"
 
@@ -985,12 +988,13 @@ case "$TARGET" in
     ipad2|ipad3|ipad4)
         # ── Shared jailbroken iPad deploy (SSH over WiFi) ─────────────
         case "$TARGET" in
-            ipad2) _IPAD_LABEL="iPad 2"; _IPAD_IP="$IPAD2_IP"; _IPAD_PASS="$IPAD2_SSH_PASS" ;;
-            ipad3) _IPAD_LABEL="iPad 3"; _IPAD_IP="$IPAD3_IP"; _IPAD_PASS="$IPAD3_SSH_PASS" ;;
-            ipad4) _IPAD_LABEL="iPad 4"; _IPAD_IP="$IPAD4_IP"; _IPAD_PASS="$IPAD4_SSH_PASS" ;;
+            ipad2) _IPAD_LABEL="iPad 2"; _IPAD_IP="$IPAD2_IP"; _IPAD_PASS="$IPAD2_SSH_PASS"; _IPAD_PORT="$IPAD2_SSH_PORT" ;;
+            ipad3) _IPAD_LABEL="iPad 3"; _IPAD_IP="$IPAD3_IP"; _IPAD_PASS="$IPAD3_SSH_PASS"; _IPAD_PORT="$IPAD3_SSH_PORT" ;;
+            ipad4) _IPAD_LABEL="iPad 4"; _IPAD_IP="$IPAD4_IP"; _IPAD_PASS="$IPAD4_SSH_PASS"; _IPAD_PORT="$IPAD4_SSH_PORT" ;;
         esac
         _IPAD_CONTROL_PATH="/tmp/hadashboard-${TARGET}-ssh-$$.sock"
         _SSH_OPTIONS=(
+            -o Port="$_IPAD_PORT"
             -o StrictHostKeyChecking=no
             -o UserKnownHostsFile=/dev/null
             -o HostkeyAlgorithms=ssh-rsa
@@ -1121,11 +1125,18 @@ BUNDLE_ID="$1"
 APP_DIR='/Applications/HA Dashboard.app'
 APP_EXEC="$APP_DIR/HA Dashboard"
 
-# The jailbroken iOS 9/10 userland has pgrep but no awk. Anchor the full
+# The jailbroken iOS 9 userland has pgrep but no awk. Anchor the full
 # executable path so only this app is signalled; a generic process-name kill is
 # deliberately avoided.
 if command -v pgrep >/dev/null 2>&1; then
     APP_PIDS=$(pgrep -f "^$APP_EXEC([[:space:]].*)?$" 2>/dev/null || true)
+    for APP_PID in $APP_PIDS; do
+        kill "$APP_PID" 2>/dev/null || true
+    done
+else
+    # The iPad 4's iOS 10 userland has neither pgrep nor `sed -E`. Match the
+    # exact executable path at the end of the ps line.
+    APP_PIDS=$(ps ax -o pid= -o command= | grep " $APP_EXEC\$" | sed 's/^ *\([0-9]*\) .*/\1/')
     for APP_PID in $APP_PIDS; do
         kill "$APP_PID" 2>/dev/null || true
     done

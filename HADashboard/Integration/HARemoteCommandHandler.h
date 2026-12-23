@@ -18,4 +18,8 @@ extern NSString *const HARemoteCommandReloadNotification;
 /// Stop listening.
 - (void)stopListening;
 
+/// Forget a subscription that ended with its connection, so -startListening
+/// opens a new one. Sends nothing: the id may mean something else by now.
+- (void)forgetSubscription;
+
 @end

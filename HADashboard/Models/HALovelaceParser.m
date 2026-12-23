@@ -53,6 +53,21 @@ static NSInteger HACardFeatureRows(NSUInteger featureCount, NSString *position) 
 #pragma mark - HALovelaceView
 
 @implementation HALovelaceView
+
+// Mirrors hui-root's tab filter: subviews and `visible: false` are hidden, and
+// a list hides the view from every user it does not name.
+- (BOOL)isListedForUserId:(NSString *)userId {
+    if (self.isSubview) return NO;
+    if ([self.visible isKindOfClass:[NSNumber class]]) return [self.visible boolValue];
+    if ([self.visible isKindOfClass:[NSArray class]] && userId.length > 0) {
+        for (id entry in (NSArray *)self.visible) {
+            if ([entry isKindOfClass:[NSDictionary class]] && [entry[@"user"] isEqual:userId]) return YES;
+        }
+        return NO;
+    }
+    return YES;
+}
+
 @end
 
 
@@ -74,6 +89,8 @@ static NSInteger HACardFeatureRows(NSUInteger featureCount, NSString *position) 
                 view.title = HASafeDictString(vd, @"title", [NSString stringWithFormat:HALocalizedString(@"format.lovelace.view_fallback_name", @"Fallback Lovelace view name when the dashboard config does not name a view. %1$lu is the 1-based view number."), (unsigned long)(views.count + 1)]);
                 view.path  = vd[@"path"];
                 view.icon  = vd[@"icon"];
+                view.subview = HASafeDictBool(vd, @"subview", NO);
+                view.visible = vd[@"visible"];
                 // Collect cards from both "cards" (classic) and "sections" (HA 2024+)
                 NSMutableArray *allCards = [NSMutableArray array];
                 NSArray *directCards = HASafeDictArrayOrNil(vd, @"cards");
@@ -132,6 +149,17 @@ static NSInteger HACardFeatureRows(NSUInteger featureCount, NSString *position) 
         }
     }
     return self;
+}
+
+- (NSIndexSet *)listedViewIndexesForUserId:(NSString *)userId {
+    return [self.views indexesOfObjectsPassingTest:^BOOL(HALovelaceView *view, NSUInteger idx, BOOL *stop) {
+        return [view isListedForUserId:userId];
+    }] ?: [NSIndexSet indexSet];
+}
+
+- (NSUInteger)listedViewIndexFromIndex:(NSUInteger)index forward:(BOOL)forward userId:(NSString *)userId {
+    NSIndexSet *listed = [self listedViewIndexesForUserId:userId];
+    return forward ? [listed indexGreaterThanIndex:index] : [listed indexLessThanIndex:index];
 }
 
 - (HALovelaceView *)viewAtIndex:(NSUInteger)index {
@@ -617,26 +645,6 @@ static NSMutableSet<NSString *> *_HAUnsupportedCardLoggedTypes = nil;
            [content rangeOfString:@"{%"].location != NSNotFound;
 }
 
-+ (NSArray<NSString *> *)_templateDependenciesInMarkdown:(NSString *)content {
-    // Extract the common entity-reference forms so state changes only refresh
-    // templates that can depend on the changed entity. Server-side rendering
-    // remains authoritative for arbitrary Jinja expressions.
-    NSRegularExpression *expression = [NSRegularExpression
-        regularExpressionWithPattern:@"(?:state_attr|states|is_state)\\s*\\(\\s*['\\\"]([^'\\\"]+)"
-                              options:0
-                                error:NULL];
-    NSArray<NSTextCheckingResult *> *matches = [expression matchesInString:content
-                                                                     options:0
-                                                                       range:NSMakeRange(0, content.length)];
-    NSMutableOrderedSet<NSString *> *dependencies = [NSMutableOrderedSet orderedSet];
-    for (NSTextCheckingResult *match in matches) {
-        if (match.numberOfRanges < 2) continue;
-        NSString *entityId = [content substringWithRange:[match rangeAtIndex:1]];
-        if (entityId.length > 0) [dependencies addObject:entityId];
-    }
-    return dependencies.array;
-}
-
 /// Process a single Lovelace card into a config section with items.
 /// @param gridColumns If > 0, overrides the item's columnSpan (from a parent grid card's grid_options)
 /// @param sectionGridColumns Columns of the HA section grid the card sits on (12 × the
@@ -759,7 +767,6 @@ static NSMutableSet<NSString *> *_HAUnsupportedCardLoggedTypes = nil;
             props[@"markdown_content"] = content;
             if ([self _markdownContentContainsTemplate:content]) {
                 props[@"markdown_template"] = content;
-                props[@"markdown_template_dependencies"] = [self _templateDependenciesInMarkdown:content];
             }
         }
         if ([card[@"title"] isKindOfClass:[NSString class]]) props[@"markdown_title"] = card[@"title"];

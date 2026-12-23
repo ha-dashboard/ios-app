@@ -36,10 +36,6 @@ typedef void (^HAAPIResponseBlock)(id _Nullable response, NSError * _Nullable er
            withData:(NSDictionary *)data
          completion:(HAAPIResponseBlock)completion;
 
-/// POST /api/template — render a Home Assistant Jinja template on the server.
-/// The completion response is the rendered plain-text result.
-- (void)renderTemplate:(NSString *)templateString completion:(HAAPIResponseBlock)completion;
-
 /// Authenticated JSON requests used by Home Assistant config-entry flows.
 - (void)getJSONAtPath:(NSString *)path completion:(HAAPIResponseBlock)completion;
 - (void)postJSONAtPath:(NSString *)path body:(NSDictionary *)body completion:(HAAPIResponseBlock)completion;

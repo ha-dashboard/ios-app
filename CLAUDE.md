@@ -65,12 +65,30 @@ Key variables:
 | iPad 2 | armv7 | 9.3.5 | WiFi SSH (jailbroken) or Unraid USB |
 | iPad 3 | armv7 | 9.3.5 | WiFi SSH (jailbroken) |
 | iPad 4 | armv7 | 10.3.x | Wi-Fi SSH (jailbroken) or validated Unraid USB |
-| iPad Mini 4 | arm64 | 15.x | MobileDevice Wi-Fi via `ideviceinstaller` |
+| iPad Mini 4 | arm64 | 15.x | MobileDevice Wi-Fi via `ideviceinstaller`; read-only fallback `scripts/mobdev-wifi.py` |
 | iPad Mini 5 | arm64 | 26.x | CoreDevice, with validated MobileDevice Wi-Fi fallback |
 | iPhone 16 | arm64 | 26.x | CoreDevice/devicectl |
 | iPad Simulator | arm64 | 16.4+ | `xcrun simctl install/launch` |
 | iPhone Simulator | arm64 | 16.4+ | `xcrun simctl install/launch` |
 | Legacy Simulator | x86_64 | 9.3–14.x | `rosettasim-ctl` on macOS 26 + Xcode 26 only |
+
+### Mini 4 over Wi-Fi when usbmuxd does not list it
+
+Check in this order; stop at the first that works:
+
+1. `idevice_id -n` lists the UDID: use `scripts/deploy.sh mini4` and the `idevice*` tools with `-n`.
+2. It does not, but `ping` and `nc -z <ip> 62078` succeed: the device is fine and only `usbmuxd` discovery is missing. Use `scripts/mobdev-wifi.py`, which connects to lockdownd directly over TCP with the pair record that `usbmuxd` still serves, and keeps a `com.apple.mobile.heartbeat` service answered. Without the heartbeat every service call fails with `ConnectionAbortedError`; `pymobiledevice3 ... --mobdev2` does not work either, because it finds no pair record and prompts for a device.
+3. Port 62078 is closed: the device is asleep, off the network, or "Connect via network" was lost. Wake it; if that fails, connect it by USB once.
+
+```bash
+source .env
+scripts/mobdev-wifi.py find                                         # Bonjour: name, model, iOS, address
+scripts/mobdev-wifi.py info    <ip> "$IPAD_MINI4_UDID"              # app version and build, battery, lock state
+scripts/mobdev-wifi.py crashes <ip> "$IPAD_MINI4_UDID" <dir>        # app crash reports and Jetsam snapshots
+scripts/mobdev-wifi.py logs    <ip> "$IPAD_MINI4_UDID" <dir>        # ha-log.txt, ha-log-prev.txt, perf.log
+```
+
+The script reads only. Installing still needs `ideviceinstaller` (path 1) or USB. `xcrun devicectl` never lists the Mini 4: CoreDevice needs iOS 17 or later.
 
 ## Versioning & Release
 
@@ -394,6 +412,7 @@ docs/releases/      # Curated GitHub, App Store, TestFlight, and release-gate no
 - Constraint warning on iPad 2 settings screen (UISegmentedControl vertical position) — cosmetic only
 - Developer disk image must be remounted after iPad 2 reboot (deploy script handles this automatically)
 - Mini 4/Mini 5 MobileDevice fallback requires `libimobiledevice` and `ideviceinstaller`; automatic launch additionally needs a matching Developer Disk Image
+- The Mini 4 (iPadOS 15) can drop out of `usbmuxd`: `idevice_id -n`, `ideviceinstaller -n`, `xcrun devicectl` and `xcrun xcdevice` then report it as not found although it answers ping and TCP port 62078. `scripts/deploy.sh mini4` fails in that state. Use `scripts/mobdev-wifi.py` (see "Mini 4 over Wi-Fi when usbmuxd does not list it")
 - The 32-bit iOS 10.3.3 h3lix jailbreak needs a compatible Dropbear service; OpenSSH can accept port 22 but hang before sending its banner
 - RosettaSim iOS 9–14 validation requires macOS 26 + Xcode 26 and is unavailable on macOS/Xcode 27
 - Local Camera Stream requires per-device RTSP Digest credentials, but media remains plaintext and unencrypted; use only on a trusted LAN, never forward 8554/8555, and prefer a DHCP reservation
