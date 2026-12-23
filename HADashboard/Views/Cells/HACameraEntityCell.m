@@ -994,13 +994,14 @@ static HACameraStreamMode currentStreamMode(void) {
     self.streamParser = [[HAMJPEGStreamParser alloc] init];
     __weak typeof(self) weakSelf = self;
     NSString *expectedEntityId = [self.currentEntityId copy];
-    HAMJPEGStreamParser *expectedParser = self.streamParser;
+    // Weak: the parser owns the handlers below, so a strong capture never frees it.
+    __weak HAMJPEGStreamParser *expectedParser = self.streamParser;
 
     self.streamParser.frameHandler = ^(UIImage *frame) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         // Guard: reject frames from a stale parser (cell was reused for a different entity)
-        if (strongSelf.streamParser != expectedParser) return;
+        if (!expectedParser || strongSelf.streamParser != expectedParser) return;
         if (![strongSelf.currentEntityId isEqualToString:expectedEntityId]) {
             HALogD(@"cam", @"Rejecting stale frame: expected %@ but cell is now %@ (cell %p)",
                   expectedEntityId, strongSelf.currentEntityId, strongSelf);
@@ -1057,7 +1058,7 @@ static HACameraStreamMode currentStreamMode(void) {
     self.streamParser.errorHandler = ^(NSError *error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
-        if (strongSelf.streamParser != expectedParser) return;
+        if (!expectedParser || strongSelf.streamParser != expectedParser) return;
         HALogW(@"cam", @"MJPEG stream failed: %@ — attempting reconnect (cell %p)", error.localizedDescription, strongSelf);
         strongSelf.streamParser = nil;
         strongSelf.receivingFrames = NO;
