@@ -150,9 +150,10 @@ static const NSTimeInterval kFlushInterval = 10.0;
             double fpsMin = (maxInterval > 0) ? (1.0 / maxInterval) : 0;
             double cellAvgMs = (_cellCount > 0) ? (_cellTotalMs / _cellCount) : 0;
             NSTimeInterval ts = [[NSDate date] timeIntervalSince1970];
-            NSString *line = [NSString stringWithFormat:@"%.0f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%@\n",
+            NSString *line = [NSString stringWithFormat:@"%.0f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%@,%.1f\n",
                 ts, fpsAvg, fpsMin, fpsMin, [self residentMemoryMB],
-                _lastRebuildMs, cellAvgMs, _cellMaxMs, _cellMaxType ?: @"-"];
+                _lastRebuildMs, cellAvgMs, _cellMaxMs, _cellMaxType ?: @"-",
+                [self footprintMemoryMB]];
             [self.logHandle writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
             [self.logHandle synchronizeFile];
         }
@@ -188,7 +189,7 @@ static const NSTimeInterval kFlushInterval = 10.0;
 
     NSString *header = [NSString stringWithFormat:
         @"# HAPerfMonitor v1 | device=%@ | iOS=%@ | scale=%.0fx | started=%@\n"
-        @"# ts,fps_avg,fps_min,fps_p1,mem_mb,rebuild_ms,cell_avg_ms,cell_max_ms,cell_max_type\n",
+        @"# ts,fps_avg,fps_min,fps_p1,mem_mb,rebuild_ms,cell_avg_ms,cell_max_ms,cell_max_type,footprint_mb\n",
         self.deviceModel ?: @"unknown", iosVersion, scale, startTime];
 
     [self.logHandle writeData:[header dataUsingEncoding:NSUTF8StringEncoding]];
@@ -299,8 +300,9 @@ static const NSTimeInterval kFlushInterval = 10.0;
         double cellAvgMs = (cellCount > 0) ? (cellTotal / cellCount) : 0;
         NSTimeInterval ts = [[NSDate date] timeIntervalSince1970];
 
-        NSString *line = [NSString stringWithFormat:@"%.0f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%@\n",
-            ts, fpsAvg, fpsMin, fpsP1, memMB, rebuildMs, cellAvgMs, cellMax, cellType];
+        NSString *line = [NSString stringWithFormat:@"%.0f,%.1f,%.1f,%.1f,%.1f,%.1f,%.2f,%.2f,%@,%.1f\n",
+            ts, fpsAvg, fpsMin, fpsP1, memMB, rebuildMs, cellAvgMs, cellMax, cellType,
+            [self footprintMemoryMB]];
         @synchronized(handle) {
             [handle writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
             [handle synchronizeFile];
@@ -315,6 +317,18 @@ static const NSTimeInterval kFlushInterval = 10.0;
     kern_return_t kr = task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &size);
     if (kr == KERN_SUCCESS) {
         return (double)info.resident_size / (1024.0 * 1024.0);
+    }
+    return -1.0;
+}
+
+/// Physical footprint: what Jetsam charges the app for. Unlike the resident
+/// size it counts compressed pages, so it is the figure that shows a heap leak.
+- (double)footprintMemoryMB {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t size = TASK_VM_INFO_COUNT;
+    kern_return_t kr = task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &size);
+    if (kr == KERN_SUCCESS && size >= TASK_VM_INFO_REV1_COUNT) {
+        return (double)info.phys_footprint / (1024.0 * 1024.0);
     }
     return -1.0;
 }
