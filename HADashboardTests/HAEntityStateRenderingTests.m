@@ -11,6 +11,7 @@
 #import "HAEntityDisplayHelper.h"
 #import "HALovelaceParser.h"
 #import "HAMediaPlayerEntityCell.h"
+#import "HAEntitiesCardCell.h"
 #import "HAIconMapper.h"
 
 // -----------------------------------------------------------------------
@@ -563,6 +564,58 @@ static const NSInteger kFullSpeakerFeatures = 449471;
     [cell layoutIfNeeded];
     XCTAssertFalse([self isViewShown:[cell valueForKey:@"volumeDownButton"] inRoot:cell]);
     XCTAssertEqualWithAccuracy(cell.bounds.size.height - MAX([self maxShownControlYInCell:cell], 48.0), 12.0, 1.5);
+}
+
+#pragma mark - Entities card
+
+- (HADashboardConfigSection *)entitiesSectionWithConditionalRow {
+    HADashboardConfigSection *section = [[HADashboardConfigSection alloc] init];
+    section.entityIds = @[@"sensor.plain", @"sensor.inner"];
+    section.customProperties = @{@"orderedRows": @[
+        @{@"entity": @"sensor.plain"},
+        @{@"row_type": @"conditional",
+          @"conditions": @[@{@"entity": @"sensor.plain", @"state": @"on"}],
+          @"row": @{@"entity": @"sensor.inner"}},
+    ]};
+    return section;
+}
+
+- (NSUInteger)shownEntityRowsInCell:(HAEntitiesCardCell *)cell {
+    UIStackView *stack = [cell valueForKey:@"stackView"];
+    NSUInteger count = 0;
+    for (UIView *row in stack.arrangedSubviews) {
+        if ([row isKindOfClass:[HAEntityRowView class]] && !row.hidden) count++;
+    }
+    return count;
+}
+
+/// Every state update reconfigures the card with a fresh copy of the whole
+/// entity store, so a card that keeps the copy grows memory for as long as the
+/// app runs.
+- (void)testEntitiesCardReleasesEntitySnapshotAfterConfigure {
+    HAEntitiesCardCell *cell = [[HAEntitiesCardCell alloc] initWithFrame:CGRectMake(0, 0, 320, 200)];
+    HADashboardConfigSection *section = [self entitiesSectionWithConditionalRow];
+    HAEntity *plain = [HASnapshotTestHelpers entityWithId:@"sensor.plain" state:@"on" attributes:@{}];
+    HAEntity *inner = [HASnapshotTestHelpers entityWithId:@"sensor.inner" state:@"5" attributes:@{}];
+
+    __weak NSDictionary *weakSnapshot = nil;
+    @autoreleasepool {
+        NSDictionary *snapshot = [@{@"sensor.plain": plain, @"sensor.inner": inner} mutableCopy];
+        weakSnapshot = snapshot;
+        [cell configureWithSection:section entities:snapshot configItem:nil];
+        XCTAssertEqual([self shownEntityRowsInCell:cell], 2u, @"The met conditional row should render its inner row");
+    }
+    XCTAssertNil(weakSnapshot, @"The card must not keep the entity snapshot after configuring");
+}
+
+- (void)testEntitiesCardHidesUnmetConditionalRow {
+    HAEntitiesCardCell *cell = [[HAEntitiesCardCell alloc] initWithFrame:CGRectMake(0, 0, 320, 200)];
+    HAEntity *plain = [HASnapshotTestHelpers entityWithId:@"sensor.plain" state:@"off" attributes:@{}];
+    HAEntity *inner = [HASnapshotTestHelpers entityWithId:@"sensor.inner" state:@"5" attributes:@{}];
+    [cell configureWithSection:[self entitiesSectionWithConditionalRow]
+                      entities:@{@"sensor.plain": plain, @"sensor.inner": inner}
+                    configItem:nil];
+    XCTAssertEqual([self shownEntityRowsInCell:cell], 1u);
 }
 
 @end

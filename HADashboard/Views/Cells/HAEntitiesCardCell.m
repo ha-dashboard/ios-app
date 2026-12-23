@@ -522,9 +522,11 @@ static inline NSString *HANormalizeState(id val) {
         }
     };
 
-    // Recursive block to render rows in order
-    __block void (^renderRowBlock)(NSDictionary *rowInfo);
-    void (^renderRowBlockTmp)(NSDictionary *rowInfo) = ^(NSDictionary *rowInfo) {
+    // Recursive block to render rows in order. It reaches itself through a weak
+    // reference: a strong one is a retain cycle that leaks entityDict, a copy of
+    // the whole entity store, on every state update.
+    __block __weak void (^weakRenderRowBlock)(NSDictionary *rowInfo);
+    void (^renderRowBlock)(NSDictionary *rowInfo) = ^(NSDictionary *rowInfo) {
         NSString *rowType = rowInfo[@"row_type"];
         if ([rowType isEqualToString:@"divider"]) {
             UIView *divider = [[UIView alloc] init];
@@ -666,8 +668,9 @@ static inline NSString *HANormalizeState(id val) {
                         break;
                     }
                 }
-                if (allMet) {
-                    renderRowBlock(innerRow);
+                void (^renderInnerRow)(NSDictionary *) = weakRenderRowBlock;
+                if (allMet && renderInnerRow) {
+                    renderInnerRow(innerRow);
                 }
             }
             return;
@@ -707,7 +710,7 @@ static inline NSString *HANormalizeState(id val) {
             [weakSelf.stackView addArrangedSubview:rowView];
         }
     };
-    renderRowBlock = renderRowBlockTmp;
+    weakRenderRowBlock = renderRowBlock;
 
     // Render all rows
     for (NSDictionary *rowInfo in orderedRows) {
