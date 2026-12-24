@@ -144,6 +144,9 @@ static const NSTimeInterval kFirstFrameTimeout = 10.0;
 }
 
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    // Each session runs one task. It retains this parser until it is invalidated,
+    // and the owner may drop a failed parser without calling -stop.
+    [session finishTasksAndInvalidate];
     if (!self.streaming) return;
     self.streaming = NO;
     if (error && error.code != NSURLErrorCancelled) {
