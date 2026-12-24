@@ -373,9 +373,11 @@ static void HAWeatherSectionsFromCustomProperties(NSDictionary *customProperties
             if (date) dayName = [dayFormatter stringFromDate:date];
         }
 
-        NSNumber *tempLow = day[@"templow"];
-        NSNumber *tempHigh = day[@"temperature"];
-        NSString *dayCondition = day[@"condition"];
+        // Any of these can be JSON null: Environment Canada sends a null
+        // high once only tonight's low remains (GitHub #38).
+        NSNumber *tempLow = HAAttrNumber(day, @"templow");
+        NSNumber *tempHigh = HAAttrNumber(day, @"temperature");
+        NSString *dayCondition = HAAttrString(day, @"condition");
         NSString *mdiName = [HAWeatherHelper mdiIconNameForCondition:dayCondition];
         NSString *dayGlyph = [HAIconMapper glyphForIconName:mdiName];
 
