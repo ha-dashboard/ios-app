@@ -1,5 +1,6 @@
 #import <XCTest/XCTest.h>
 #import "HAWeatherEntityCell.h"
+#import "HAClockWeatherCell.h"
 #import "HADashboardConfig.h"
 #import "HAEntity.h"
 #import "HASnapshotTestHelpers.h"
@@ -180,6 +181,67 @@
     XCTAssertTrue([detailsLabel.text containsString:@"Wind"]);
     XCTAssertFalse([detailsLabel.text containsString:@"Humidity"]);
     XCTAssertFalse([detailsLabel.text containsString:@"Pressure"]);
+}
+
+#pragma mark - Null forecast values (GitHub #38)
+
+/// The Environment Canada integration sends `"temperature": null` for the
+/// first daily entry once only tonight's low remains, and `"condition": null`
+/// for an icon code it does not map. JSON null arrives as NSNull.
+- (NSArray *)forecastWithNullFirstEntry {
+    return @[
+        @{@"datetime": @"2026-12-24T23:00:00+00:00", @"temperature": [NSNull null], @"templow": @-7,
+          @"condition": [NSNull null], @"precipitation_probability": @30},
+        @{@"datetime": @"2026-12-25T11:00:00+00:00", @"temperature": @-2, @"templow": [NSNull null],
+          @"condition": @"snowy", @"precipitation_probability": @60},
+    ];
+}
+
+- (HAEntity *)weatherEntityWithForecast:(NSArray *)forecast {
+    return [HASnapshotTestHelpers entityWithId:@"weather.home"
+                                         state:@"cloudy"
+                                    attributes:@{@"friendly_name": @"Home", @"temperature": @-5,
+                                                 @"temperature_unit": @"\u00B0C", @"forecast": forecast}];
+}
+
+- (NSArray<NSString *> *)labelTextsIn:(UIView *)container {
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    for (UIView *view in container.subviews) {
+        if ([view isKindOfClass:[UILabel class]]) [texts addObject:((UILabel *)view).text ?: @""];
+    }
+    return texts;
+}
+
+- (void)testForecastWithNullTemperatures_rendersRowsWithoutCrashing {
+    HAEntity *entity = [self weatherEntityWithForecast:[self forecastWithNullFirstEntry]];
+    HAWeatherEntityCell *cell = [self cellConfiguredWithEntity:entity item:[self itemWithCustomProperties:nil]];
+
+    UIView *forecast = [cell valueForKey:@"forecastContainer"];
+    NSArray<NSString *> *texts = [self labelTextsIn:forecast];
+    XCTAssertEqual(texts.count, 10u, @"Two rows of five labels each");
+    // Row layout: day, icon, high, separator, low.
+    XCTAssertEqualObjects(texts[2], @"", @"A null high is left blank");
+    XCTAssertEqualObjects(texts[4], @"-7\u00B0C");
+    XCTAssertEqualObjects(texts[7], @"-2\u00B0C");
+    XCTAssertEqualObjects(texts[9], @"", @"A null low is left blank");
+}
+
+- (void)testClockWeatherForecastWithNullTemperatures_rendersRowsWithoutCrashing {
+    HAEntity *entity = [self weatherEntityWithForecast:[self forecastWithNullFirstEntry]];
+    HADashboardConfigItem *item = [self itemWithCustomProperties:nil];
+    item.cardType = @"clock-weather";
+    HAClockWeatherCell *cell = [[HAClockWeatherCell alloc] initWithFrame:CGRectMake(0, 0, 320, 300)];
+    [cell configureWithEntity:entity configItem:item];
+    [cell layoutIfNeeded];
+
+    UIView *forecast = [cell valueForKey:@"forecastBarView"];
+    NSArray<NSString *> *texts = [self labelTextsIn:forecast];
+    XCTAssertEqual(texts.count, 8u, @"Two rows of four labels each");
+    // Row layout: day, icon, low, high.
+    XCTAssertEqualObjects(texts[2], @"-7\u00B0C");
+    XCTAssertEqualObjects(texts[3], @"", @"A null high is left blank");
+    XCTAssertEqualObjects(texts[6], @"", @"A null low is left blank");
+    XCTAssertEqualObjects(texts[7], @"-2\u00B0C");
 }
 
 @end
