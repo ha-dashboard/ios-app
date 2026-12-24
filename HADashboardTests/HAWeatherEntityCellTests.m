@@ -1,6 +1,7 @@
 #import <XCTest/XCTest.h>
 #import "HAWeatherEntityCell.h"
 #import "HAClockWeatherCell.h"
+#import "HALovelaceParser.h"
 #import "HADashboardConfig.h"
 #import "HAEntity.h"
 #import "HASnapshotTestHelpers.h"
@@ -242,6 +243,40 @@
     XCTAssertEqualObjects(texts[3], @"", @"A null high is left blank");
     XCTAssertEqualObjects(texts[6], @"", @"A null low is left blank");
     XCTAssertEqualObjects(texts[7], @"-2\u00B0C");
+}
+
+/// The dashboard from the #38 report, parsed and rendered end to end: one
+/// sections view with `cards: []` and a grid holding a heading and a daily
+/// weather-forecast card.
+- (void)testReportedDashboard_parsesAndRendersWithNullForecastValues {
+    NSDictionary *dashDict = @{@"views": @[@{
+        @"type": @"sections",
+        @"cards": @[],
+        @"title": @"Hub",
+        @"sections": @[@{
+            @"type": @"grid",
+            @"cards": @[
+                @{@"type": @"heading", @"heading": @"New section"},
+                @{@"type": @"weather-forecast", @"entity": @"weather.home", @"forecast_type": @"daily"},
+            ],
+        }],
+    }]};
+    HALovelaceDashboard *dashboard = [HALovelaceParser parseDashboardFromDictionary:dashDict];
+    XCTAssertEqual([dashboard listedViewIndexesForUserId:nil].count, 1u);
+    HADashboardConfig *config = [HALovelaceParser dashboardConfigFromView:dashboard.views.firstObject columns:3];
+
+    HADashboardConfigItem *weatherItem = nil;
+    for (HADashboardConfigItem *item in config.items) {
+        if ([item.cardType isEqualToString:@"weather-forecast"]) weatherItem = item;
+    }
+    XCTAssertNotNil(weatherItem);
+    XCTAssertEqualObjects(weatherItem.entityId, @"weather.home");
+    XCTAssertEqualObjects(weatherItem.customProperties[@"forecast_type"], @"daily");
+
+    HAEntity *entity = [self weatherEntityWithForecast:[self forecastWithNullFirstEntry]];
+    HAWeatherEntityCell *cell = [self cellConfiguredWithEntity:entity item:weatherItem];
+    UIView *forecast = [cell valueForKey:@"forecastContainer"];
+    XCTAssertEqual([self labelTextsIn:forecast].count, 10u);
 }
 
 @end
