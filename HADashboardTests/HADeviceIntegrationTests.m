@@ -1106,6 +1106,10 @@ static CGFloat sFakeBrightness;
 - (void)stop;
 @end
 
+@interface HARemoteCommandHandler (RetryTestAccess)
+@property (nonatomic, strong) NSTimer *retryTimer;
+@end
+
 @interface HARemoteCommandReconnectTests : XCTestCase
 @property (nonatomic, strong) HADeviceIntegrationManager *integration;
 @property (nonatomic, strong) HARecordingWebSocketClient *client;
@@ -1132,14 +1136,27 @@ static CGFloat sFakeBrightness;
 }
 
 - (void)connect {
+    [self authenticate];
+    [self acceptPushChannel:YES];
+}
+
+- (void)authenticate {
     HAConnectionManager *manager = [HAConnectionManager sharedManager];
     self.client = [[HARecordingWebSocketClient alloc] init];
     manager.wsClient = self.client;
     [manager webSocketClientDidAuthenticate:(id)self.client];
-    NSUInteger index = [[self.client.commands valueForKey:@"type"] indexOfObject:@"mobile_app/push_notification_channel"];
+}
+
+/// Answers the latest request for the push channel.
+- (void)acceptPushChannel:(BOOL)accept {
+    NSUInteger index = [[self.client.commands valueForKey:@"type"]
+        indexOfObjectWithOptions:NSEnumerationReverse passingTest:^BOOL(id type, NSUInteger i, BOOL *stop) {
+        return [type isEqual:@"mobile_app/push_notification_channel"];
+    }];
     if (index == NSNotFound) return;
-    [manager webSocketClient:(id)self.client didReceiveMessage:@{
-        @"type": @"result", @"id": @(index + 1), @"success": @YES, @"result": [NSNull null]}];
+    NSMutableDictionary *message = [@{@"type": @"result", @"id": @(index + 1), @"success": @(accept)} mutableCopy];
+    message[accept ? @"result" : @"error"] = accept ? [NSNull null] : @{@"code": @"unknown_command", @"message": @"Unknown command."};
+    [[HAConnectionManager sharedManager] webSocketClient:(id)self.client didReceiveMessage:message];
 }
 
 - (NSUInteger)countOfType:(NSString *)type {
@@ -1164,6 +1181,36 @@ static CGFloat sFakeBrightness;
     [self connect];
     XCTAssertEqual([self countOfType:@"mobile_app/push_notification_channel"], 1u);
     XCTAssertEqual([self countOfType:@"unsubscribe_events"], 0u, @"the old id may belong to something else now");
+}
+
+/// After a restart, Home Assistant accepts connections before it has loaded mobile_app.
+- (void)testARefusedPushChannelIsRequestedAgain {
+    [self authenticate];
+    [self acceptPushChannel:NO];
+    HARemoteCommandHandler *handler = self.integration.commandHandler;
+    XCTAssertEqual([self countOfType:@"mobile_app/push_notification_channel"], 1u);
+    XCTAssertEqualWithAccuracy(handler.retryTimer.fireDate.timeIntervalSinceNow, 5.0, 1.0);
+
+    [handler.retryTimer fire];
+    XCTAssertEqual([self countOfType:@"mobile_app/push_notification_channel"], 2u);
+    [self acceptPushChannel:NO];
+    XCTAssertEqualWithAccuracy(handler.retryTimer.fireDate.timeIntervalSinceNow, 10.0, 1.0);
+
+    [handler.retryTimer fire];
+    XCTAssertEqual([self countOfType:@"mobile_app/push_notification_channel"], 3u);
+    [self acceptPushChannel:YES];
+    XCTAssertFalse(handler.retryTimer.isValid);
+}
+
+- (void)testADroppedConnectionCancelsTheRetry {
+    [self authenticate];
+    [self acceptPushChannel:NO];
+    NSTimer *retry = self.integration.commandHandler.retryTimer;
+    XCTAssertTrue(retry.isValid);
+
+    [[HAConnectionManager sharedManager] webSocketClient:(id)self.client didDisconnectWithError:nil];
+    [[HAConnectionManager sharedManager] cancelReconnect];
+    XCTAssertFalse(retry.isValid);
 }
 
 @end

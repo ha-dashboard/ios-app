@@ -14,8 +14,16 @@ extern NSString *const HAActionNavigateNotification;
 NSString *const HARemoteCommandNotification = @"HARemoteCommandNotification";
 NSString *const HARemoteCommandReloadNotification = @"HARemoteCommandReloadNotification";
 
+/// Home Assistant refuses the push channel until it has loaded mobile_app, which
+/// is after it accepts connections. Retry after 5, 10, 20, 40, then every 60 s.
+static const NSTimeInterval kFirstRetryDelay = 5.0;
+static const NSTimeInterval kMaxRetryDelay = 60.0;
+static const NSUInteger kMaxRetries = 12;
+
 @interface HARemoteCommandHandler ()
 @property (nonatomic, assign) NSInteger subscriptionId;
+@property (nonatomic, strong) NSTimer *retryTimer;
+@property (nonatomic, assign) NSUInteger retryCount;
 @property (nonatomic, assign) CGFloat savedBrightness; // Stored before screen_off for restore
 @end
 
@@ -54,13 +62,15 @@ NSString *const HARemoteCommandReloadNotification = @"HARemoteCommandReloadNotif
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) return;
         if (!success) {
-            if (strongSelf.subscriptionId == requestedSubscriptionId) {
-                strongSelf.subscriptionId = 0;
-            }
             HALogE(@"cmd", @"Home Assistant rejected the local push channel: %@",
                    error.localizedDescription ?: @"Unknown error");
+            if (strongSelf.subscriptionId == requestedSubscriptionId) {
+                strongSelf.subscriptionId = 0;
+                [strongSelf scheduleRetry];
+            }
             return;
         }
+        strongSelf.retryCount = 0;
         HALogI(@"cmd", @"Push notification channel accepted (id=%ld, webhook credential redacted)",
                (long)requestedSubscriptionId);
     }];
@@ -71,7 +81,29 @@ NSString *const HARemoteCommandReloadNotification = @"HARemoteCommandReloadNotif
     }
 }
 
+- (void)scheduleRetry {
+    if (self.retryCount >= kMaxRetries) return;
+    NSTimeInterval delay = MIN(kFirstRetryDelay * pow(2.0, self.retryCount), kMaxRetryDelay);
+    self.retryCount++;
+    [self.retryTimer invalidate];
+    // The timer must not retain self: dealloc stops listening.
+    __weak typeof(self) weakSelf = self;
+    dispatch_block_t retry = ^{ [weakSelf startListening]; };
+    self.retryTimer = [NSTimer scheduledTimerWithTimeInterval:delay
+                                                       target:[NSBlockOperation blockOperationWithBlock:retry]
+                                                     selector:@selector(main)
+                                                     userInfo:nil
+                                                      repeats:NO];
+}
+
+- (void)cancelRetry {
+    [self.retryTimer invalidate];
+    self.retryTimer = nil;
+    self.retryCount = 0;
+}
+
 - (void)stopListening {
+    [self cancelRetry];
     if (self.subscriptionId > 0) {
         [[HAConnectionManager sharedManager] unsubscribeFromEventWithId:self.subscriptionId];
         self.subscriptionId = 0;
@@ -79,6 +111,7 @@ NSString *const HARemoteCommandReloadNotification = @"HARemoteCommandReloadNotif
 }
 
 - (void)forgetSubscription {
+    [self cancelRetry];
     self.subscriptionId = 0;
 }
 
