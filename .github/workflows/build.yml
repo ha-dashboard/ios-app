@@ -19,6 +19,10 @@ env:
   # App Store Connect rejects the legacy iOS 9 product. Keep the store archive
   # on the modern toolchain floor while preserving the separate Ad Hoc build.
   APP_STORE_MIN_IOS: '15.0'
+  # App Store Connect requires uploads built with the current iOS SDK. Every
+  # job runs on the Xcode 27 runner image, and the App Store archive is
+  # rejected below unless it carries this SDK major version or newer.
+  XCODE_MAJOR: '27'
   APP_STORE_BUILD_NUMBER_FLOOR: '162'
   # Immutable Xcode 13.2.1 iPhoneOS SDK stubs for iOS 9 armv7/arm64 linking.
   XCODE13_SDK_STUBS_RELEASE: xcode13-sdk-stubs-v1
@@ -26,7 +30,7 @@ env:
 
 jobs:
   build-and-test:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -35,13 +39,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          # Find the latest Xcode 26.x (year-based naming from WWDC 2025)
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
-          if [ -z "$XCODE" ]; then
-            # Fall back to default Xcode
-            XCODE=$(ls -d /Applications/Xcode.app /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
-          fi
-          echo "Using: $XCODE ($(${XCODE}/Contents/Developer/usr/bin/xcodebuild -version | head -1))"
+          XCODE=$(scripts/ci-select-xcode.sh "$XCODE_MAJOR")
           sudo xcode-select -s "$XCODE"
 
       - name: Install XcodeGen
@@ -110,7 +108,7 @@ jobs:
 
   # ── Verify immutable stubs and compile both iOS 9 release slices ─────
   verify-ios9-slices:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     permissions:
       contents: read
@@ -121,12 +119,7 @@ jobs:
 
       - name: Select Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
-          if [ -z "$XCODE" ]; then
-            XCODE=$(ls -d /Applications/Xcode.app /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
-          fi
-          test -d "$XCODE"
-          echo "Using: $XCODE ($(${XCODE}/Contents/Developer/usr/bin/xcodebuild -version | head -1))"
+          XCODE=$(scripts/ci-select-xcode.sh "$XCODE_MAJOR")
           sudo xcode-select -s "$XCODE"
           echo "XCODE_PATH=$XCODE" >> "$GITHUB_ENV"
 
@@ -157,7 +150,7 @@ jobs:
   archive-release:
     needs: [build-and-test, verify-ios9-slices]
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_version != '')
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     permissions:
       contents: write
@@ -166,37 +159,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select Xcode 26 or 27 for release packaging
+      - name: Select Xcode for release packaging
         run: |
           set -euo pipefail
-          # Prefer the latest stable Xcode 26 runner image already proven by
-          # CI. Use Xcode 27 when 26 is unavailable, then checked fallbacks.
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
-          if [ -z "$XCODE" ]; then
-            XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
-          fi
-          if [ -z "$XCODE" ]; then
-            for CANDIDATE in /Applications/Xcode.app /Applications/Xcode-beta.app; do
-              if [ -d "$CANDIDATE" ]; then
-                CANDIDATE_VERSION_OUTPUT=$($CANDIDATE/Contents/Developer/usr/bin/xcodebuild -version)
-                CANDIDATE_VERSION=$(printf '%s\n' "$CANDIDATE_VERSION_OUTPUT" | awk '/^Xcode / { print $2 }')
-                CANDIDATE_MAJOR=${CANDIDATE_VERSION%%.*}
-                if [[ "$CANDIDATE_MAJOR" =~ ^(26|27)$ ]]; then
-                  XCODE="$CANDIDATE"
-                  break
-                fi
-              fi
-            done
-          fi
-          test -d "$XCODE"
-          XCODE_VERSION_OUTPUT=$($XCODE/Contents/Developer/usr/bin/xcodebuild -version)
-          XCODE_VERSION=$(printf '%s\n' "$XCODE_VERSION_OUTPUT" | awk '/^Xcode / { print $2 }')
-          XCODE_MAJOR=${XCODE_VERSION%%.*}
-          if ! [[ "$XCODE_MAJOR" =~ ^(26|27)$ ]]; then
-            echo "::error::App Store packaging requires Xcode 26 or 27; found ${XCODE_VERSION:-unknown}"
-            exit 1
-          fi
-          echo "Using: $XCODE (Xcode $XCODE_VERSION)"
+          XCODE=$(scripts/ci-select-xcode.sh "$XCODE_MAJOR")
           sudo xcode-select -s "$XCODE"
 
       - name: Install XcodeGen
@@ -484,8 +450,8 @@ jobs:
           test "$MACHO_MINIMUM" = "$APP_STORE_MIN_IOS"
 
           DTXCODE=$(plutil -extract DTXcode raw "$PLIST")
-          if ! [[ "$DTXCODE" =~ ^[0-9]+$ ]] || [ "$DTXCODE" -lt 2600 ]; then
-            echo "::error::Modern App Store archive was not built by Xcode 26 or newer (DTXcode=$DTXCODE)"
+          if ! [[ "$DTXCODE" =~ ^[0-9]+$ ]] || [ "$DTXCODE" -lt "${XCODE_MAJOR}00" ]; then
+            echo "::error::Modern App Store archive was not built by Xcode $XCODE_MAJOR or newer (DTXcode=$DTXCODE)"
             exit 1
           fi
           DTPLATFORM=$(plutil -extract DTPlatformName raw "$PLIST")
@@ -497,8 +463,8 @@ jobs:
           fi
           SDK_VERSION=${DTSDKNAME#iphoneos}
           SDK_MAJOR=${SDK_VERSION%%.*}
-          if [ "$SDK_MAJOR" -lt 26 ]; then
-            echo "::error::App Store archive requires the iOS 26 SDK or newer; found $DTSDKNAME"
+          if [ "$SDK_MAJOR" -lt "$XCODE_MAJOR" ]; then
+            echo "::error::App Store archive requires the iOS $XCODE_MAJOR SDK or newer; found $DTSDKNAME"
             exit 1
           fi
 
@@ -676,12 +642,12 @@ jobs:
           test "$(plutil -extract DTPlatformName raw "$PLIST")" = "iphoneos"
           DTXCODE=$(plutil -extract DTXcode raw "$PLIST")
           [[ "$DTXCODE" =~ ^[0-9]+$ ]]
-          test "$DTXCODE" -ge 2600
+          test "$DTXCODE" -ge "${XCODE_MAJOR}00"
           DTSDKNAME=$(plutil -extract DTSDKName raw "$PLIST")
           [[ "$DTSDKNAME" =~ ^iphoneos[0-9]+(\.[0-9]+)*$ ]]
           SDK_VERSION=${DTSDKNAME#iphoneos}
           SDK_MAJOR=${SDK_VERSION%%.*}
-          test "$SDK_MAJOR" -ge 26
+          test "$SDK_MAJOR" -ge "$XCODE_MAJOR"
           MACHO_MINIMUM=$(otool -l -arch arm64 "$BINARY" | awk '
             $1 == "cmd" && ($2 == "LC_BUILD_VERSION" || $2 == "LC_VERSION_MIN_IPHONEOS") { wanted = 1; next }
             wanted && ($1 == "minos" || $1 == "version") { print $2; exit }

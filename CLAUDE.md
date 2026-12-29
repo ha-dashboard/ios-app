@@ -33,7 +33,7 @@ The modern toolchain plus legacy iPhoneOS link stubs are required for the full u
 | Simulator | `scripts/build.sh sim` | arm64 | 15.0 | Xcode 26 | Native arm64 sim for iOS 16+ |
 | RosettaSim | `scripts/build.sh rosettasim` | x86_64 | 9.0 | macOS 26 + Xcode 26 only | Legacy sim for iOS 9–14. Xcode/macOS 27 fail closed because they cannot build/boot the x86-only runtimes. |
 | Device | `scripts/build.sh device` | armv7+arm64 | 9.0 in both slices | Xcode 26/27 clang + Xcode 13 link stubs | Both executables compile/link directly; armv7 is forced to ARM mode to avoid Xcode 27 Thumb-relocation loss, while xcodebuild supplies only the signed bundle/resources before replacement and re-signing. |
-| App Store | CI `workflow_dispatch`/tag archive | arm64 | 15.0 | Xcode 26/27 | Separate pristine archive used only for App Store Connect; never receives the iOS 9 universal replacement. |
+| App Store | CI `workflow_dispatch`/tag archive | arm64 | 15.0 | Xcode 27 (iOS 27 SDK) | Separate pristine archive used only for App Store Connect; never receives the iOS 9 universal replacement. |
 | Mac Catalyst | `scripts/build.sh mac` | arm64 | iOS 15 Catalyst mapping | Xcode 26/27 | Sandboxed developer build with camera, microphone, client, server, and app-private Keychain access-group entitlements. |
 
 - **XcodeGen** generates `HADashboard.xcodeproj` from `project.yml` — run `scripts/regen.sh` after changing project.yml
@@ -126,7 +126,7 @@ Triggered on pushes to `main` and `v*` tags:
 | `archive-release` | Tag push or manual dispatch from `main` | Archives a pristine arm64/iOS 15 App Store product, verifies it, copies a separate legacy template, performs the armv7+arm64/iOS 9 replacement only there, then exports the appropriate archive to each destination. Tag pushes also create the GitHub Release. |
 
 The `archive-release` job keeps the two distribution products separate:
-- Archives and verifies an arm64 App Store binary with bundle and Mach-O minimum iOS 15.0, matching version/build metadata, a matching dSYM, privacy manifest, and Xcode 26-or-newer provenance
+- Archives and verifies an arm64 App Store binary with bundle and Mach-O minimum iOS 15.0, matching version/build metadata, a matching dSYM, privacy manifest, and Xcode 27/iOS 27 SDK provenance (`XCODE_MAJOR` in the workflow; all jobs run on GitHub's `xcode-27` runner image and pick the newest released Xcode 27 with `scripts/ci-select-xcode.sh`)
 - Copies that archive before mutation, then builds the universal armv7+arm64 binary whose two Mach-O slices both target iOS 9.0
 - Signs with dev certificate + provisioning profile (from GitHub secrets)
 - Exports App Store/TestFlight only from the untouched modern archive via `xcodebuild -exportArchive` with ASC API key auth
