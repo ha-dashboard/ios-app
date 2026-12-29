@@ -89,12 +89,17 @@ jobs:
 
       - name: Test streaming and device integration behavior
         run: |
+          # The test bundle has no macOS deployment target of its own, so it
+          # takes the SDK's (27.2 with Xcode 27.2) and cannot run on a runner
+          # whose macOS is older. Pin it to the app's Catalyst value (iOS 15
+          # maps to macOS 12).
           xcodebuild test \
             -scheme $SCHEME \
             -destination 'platform=macOS,variant=Mac Catalyst' \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            MACOSX_DEPLOYMENT_TARGET=12.0 \
             MARKETING_VERSION=${{ steps.version.outputs.version }} \
             CURRENT_PROJECT_VERSION=${{ steps.version.outputs.build_number }} \
             -only-testing:HADashboardTests/HAStreamingTests \
