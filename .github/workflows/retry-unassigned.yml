@@ -1,0 +1,34 @@
+name: Retry unassigned runners
+
+# GitHub cancels a job when no macOS runner becomes free in about 15 minutes.
+# Re-run only those jobs. Runs on Linux, which is not short of runners.
+# workflow_run uses this file and the script from the default branch, never
+# from a pull request, so the write token is not exposed to fork code.
+on:
+  workflow_run:
+    workflows: ['Build & Release']
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+# One retry loop per run: a re-run's own completion event waits here, then
+# finds nothing left to do.
+concurrency:
+  group: retry-unassigned-${{ github.event.workflow_run.id }}
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Re-run jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: scripts/ci-retry-unassigned.sh "$RUN_ID"

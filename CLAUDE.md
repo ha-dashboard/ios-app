@@ -125,6 +125,11 @@ Triggered on pushes to `main` and `v*` tags:
 | `verify-ios9-slices` | Every CI run | Downloads/checks the immutable Xcode 13 SDK stubs, then compiles and verifies unsigned armv7+arm64 iOS 9 slices. |
 | `archive-release` | Tag push or manual dispatch from `main` | Archives a pristine arm64/iOS 15 App Store product, verifies it, copies a separate legacy template, performs the armv7+arm64/iOS 9 replacement only there, then exports the appropriate archive to each destination. Tag pushes also create the GitHub Release. |
 
+GitHub sometimes has no macOS runner free and cancels jobs before any step runs
+("not acquired by Runner"). `.github/workflows/retry-unassigned.yml` re-runs
+those jobs every 10 minutes, up to 10 attempts. It never re-runs a job that
+started, so a partly finished `archive-release` still needs a manual decision.
+
 The `archive-release` job keeps the two distribution products separate:
 - Archives and verifies an arm64 App Store binary with bundle and Mach-O minimum iOS 15.0, matching version/build metadata, a matching dSYM, privacy manifest, and Xcode 27/iOS 27 SDK provenance (`XCODE_MAJOR` in the workflow; all jobs run on GitHub's `xcode-27` runner image and pick the newest released Xcode 27 with `scripts/ci-select-xcode.sh`)
 - Copies that archive before mutation, then builds the universal armv7+arm64 binary whose two Mach-O slices both target iOS 9.0
